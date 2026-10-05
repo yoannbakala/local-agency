@@ -1,0 +1,32 @@
+import { defineConfig, devices } from '@playwright/test'
+import { randomBytes } from 'node:crypto'
+
+const PORT = 3199
+// Generated per run; only ever used against the throwaway E2E database.
+process.env.E2E_PASSWORD ??= randomBytes(12).toString('base64url')
+
+export default defineConfig({
+  testDir: 'tests/e2e',
+  timeout: 60_000,
+  fullyParallel: false,
+  workers: 1,
+  reporter: [['list']],
+  use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure' },
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  webServer: {
+    command: `npx tsx tests/e2e/seed.ts && npx next start -p ${PORT}`,
+    url: `http://localhost:${PORT}/login`,
+    timeout: 120_000,
+    reuseExistingServer: false,
+    stdout: 'pipe',
+    stderr: 'pipe',
+    env: {
+      PGLITE_DIR: './.data/e2e',
+      DATABASE_URL: '',
+      AUTH_SECRET: randomBytes(32).toString('base64'),
+      APP_URL: `http://localhost:${PORT}`,
+      EMAIL_PROVIDER: 'log',
+      E2E_PASSWORD: process.env.E2E_PASSWORD,
+    },
+  },
+})

@@ -1,6 +1,7 @@
 'use client'
 
 import { site } from '@/site.config'
+import { LeadForm } from '@/components/LeadForm'
 
 export default function Contact() {
   return (
@@ -24,34 +25,34 @@ export default function Contact() {
               <h2 className="text-2xl font-bold text-primary-900 mb-2">Request a Free Estimate</h2>
               <p className="text-primary-500 mb-8">Fill out the form and we&apos;ll get back to you within one business day. For emergencies, call us directly.</p>
 
-              <form className="space-y-5" onSubmit={e => e.preventDefault()}>
+              <LeadForm className="space-y-5">
                 <div className="grid sm:grid-cols-2 gap-5">
                   <div>
                     <label className="block text-sm font-medium text-primary-700 mb-1.5">First Name</label>
-                    <input type="text" className="w-full border border-primary-200 px-4 py-3 text-primary-900 focus:outline-none focus:border-accent-500 transition-colors" placeholder="John" />
+                    <input name="first_name" type="text" className="w-full border border-primary-200 px-4 py-3 text-primary-900 focus:outline-none focus:border-accent-500 transition-colors" placeholder="John" />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-primary-700 mb-1.5">Last Name</label>
-                    <input type="text" className="w-full border border-primary-200 px-4 py-3 text-primary-900 focus:outline-none focus:border-accent-500 transition-colors" placeholder="Smith" />
+                    <input name="last_name" type="text" className="w-full border border-primary-200 px-4 py-3 text-primary-900 focus:outline-none focus:border-accent-500 transition-colors" placeholder="Smith" />
                   </div>
                 </div>
                 <div className="grid sm:grid-cols-2 gap-5">
                   <div>
                     <label className="block text-sm font-medium text-primary-700 mb-1.5">Phone</label>
-                    <input type="tel" className="w-full border border-primary-200 px-4 py-3 text-primary-900 focus:outline-none focus:border-accent-500 transition-colors" placeholder="(312) 555-0100" />
+                    <input name="phone" type="tel" className="w-full border border-primary-200 px-4 py-3 text-primary-900 focus:outline-none focus:border-accent-500 transition-colors" placeholder="(312) 555-0100" />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-primary-700 mb-1.5">Email</label>
-                    <input type="email" className="w-full border border-primary-200 px-4 py-3 text-primary-900 focus:outline-none focus:border-accent-500 transition-colors" placeholder="john@example.com" />
+                    <input name="email" type="email" className="w-full border border-primary-200 px-4 py-3 text-primary-900 focus:outline-none focus:border-accent-500 transition-colors" placeholder="john@example.com" />
                   </div>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-primary-700 mb-1.5">Address</label>
-                  <input type="text" className="w-full border border-primary-200 px-4 py-3 text-primary-900 focus:outline-none focus:border-accent-500 transition-colors" placeholder="123 Main St, Chicago, IL" />
+                  <input name="address" type="text" className="w-full border border-primary-200 px-4 py-3 text-primary-900 focus:outline-none focus:border-accent-500 transition-colors" placeholder="123 Main St, Chicago, IL" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-primary-700 mb-1.5">Service Needed</label>
-                  <select className="w-full border border-primary-200 px-4 py-3 text-primary-900 focus:outline-none focus:border-accent-500 transition-colors bg-white">
+                  <select name="service" className="w-full border border-primary-200 px-4 py-3 text-primary-900 focus:outline-none focus:border-accent-500 transition-colors bg-white">
                     <option value="">Select a service...</option>
                     {site.services.map(s => (
                       <option key={s.slug} value={s.slug}>{s.title}</option>
@@ -61,12 +62,12 @@ export default function Contact() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-primary-700 mb-1.5">Tell Us More</label>
-                  <textarea rows={4} className="w-full border border-primary-200 px-4 py-3 text-primary-900 focus:outline-none focus:border-accent-500 transition-colors resize-none" placeholder="Describe the issue or what you're looking for..." />
+                  <textarea name="message" rows={4} className="w-full border border-primary-200 px-4 py-3 text-primary-900 focus:outline-none focus:border-accent-500 transition-colors resize-none" placeholder="Describe the issue or what you're looking for..." />
                 </div>
                 <button type="submit" className="bg-accent-500 text-white px-10 py-4 font-bold text-lg hover:bg-accent-600 transition-colors w-full sm:w-auto">
                   Send Request
                 </button>
-              </form>
+              </LeadForm>
             </div>
 
             {/* Contact Info */}

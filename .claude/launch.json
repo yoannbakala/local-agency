@@ -4,23 +4,56 @@
     {
       "name": "roofing-demo",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--prefix", "templates/roofing"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "templates/roofing"
+      ],
       "port": 3000,
       "url": "http://localhost:3000"
     },
     {
       "name": "contractor-v2",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--", "-p", "3001", "--prefix", "templates/contractor-v2"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "-p",
+        "3001",
+        "--prefix",
+        "templates/contractor-v2"
+      ],
       "port": 3001,
       "url": "http://localhost:3001"
     },
     {
       "name": "dobbins-electric",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--prefix", "templates/electrical", "--", "-p", "3002"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "templates/electrical",
+        "--",
+        "-p",
+        "3002"
+      ],
       "port": 3002,
       "url": "http://localhost:3002"
+    },
+    {
+      "name": "platform",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "platform"
+      ],
+      "port": 3100,
+      "url": "http://localhost:3100"
     }
   ]
 }

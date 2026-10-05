@@ -568,7 +568,7 @@
         <h2 class="text-3xl md:text-5xl font-black text-white mb-4">Let's Build Something That Works</h2>
         <p class="text-slate-300 text-lg">Tell us about your business. We'll send you a free audit and custom mockup within 48 hours.</p>
       </div>
-      <form class="max-w-xl mx-auto space-y-4 reveal" onsubmit="event.preventDefault();this.innerHTML='<div class=\'text-center py-12\'><div class=\'w-16 h-16 bg-brand-500/20 rounded-full flex items-center justify-center mx-auto mb-4\'><svg class=\'w-8 h-8 text-brand-400\' fill=\'none\' stroke=\'currentColor\' viewBox=\'0 0 24 24\'><path stroke-linecap=\'round\' stroke-linejoin=\'round\' stroke-width=\'2\' d=\'M5 13l4 4L19 7\'/></svg></div><h3 class=\'text-2xl font-bold text-white mb-2\'>Thank you!</h3><p class=\'text-slate-400\'>We\'ll review your business and get back to you within 48 hours.</p></div>'">
+      <form id="agentix-contact" class="max-w-xl mx-auto space-y-4 reveal" novalidate>
         <div class="grid sm:grid-cols-2 gap-4">
           <input name="name" placeholder="Your Name" required class="w-full px-4 py-3.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-slate-500 focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none transition-all">
           <input name="business" placeholder="Business Name" required class="w-full px-4 py-3.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-slate-500 focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none transition-all">
@@ -577,7 +577,7 @@
           <input name="phone" type="tel" placeholder="Phone Number" required class="w-full px-4 py-3.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-slate-500 focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none transition-all">
           <input name="email" type="email" placeholder="Email Address" class="w-full px-4 py-3.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-slate-500 focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none transition-all">
         </div>
-        <input name="website" placeholder="Current Website (if any)" class="w-full px-4 py-3.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-slate-500 focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none transition-all">
+        <input name="current_website" placeholder="Current Website (if any)" class="w-full px-4 py-3.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-slate-500 focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none transition-all">
         <select name="industry" class="w-full px-4 py-3.5 rounded-xl bg-white/5 border border-white/10 text-slate-400 focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none transition-all">
           <option value="" class="bg-slate-900">Your Industry</option>
           <option value="roofing" class="bg-slate-900">Roofing</option>
@@ -590,7 +590,9 @@
         <button type="submit" class="w-full bg-gradient-to-r from-brand-600 to-accent-600 text-white py-4 rounded-xl font-bold text-lg hover:from-brand-500 hover:to-accent-500 transition-all cursor-pointer shadow-xl shadow-brand-500/20">
           Get Your Free Mockup
         </button>
-        <p class="text-center text-slate-600 text-xs">No commitment. No spam. Just a custom mockup for your business.</p>
+        <input name="ax_hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
+        <p data-status role="status" class="text-center text-sm text-red-300 min-h-5"></p>
+        <p class="text-center text-slate-600 text-xs">No commitment. No spam. Just a custom mockup for your business. By submitting you agree we may contact you by phone, text or email about your request.</p>
       </form>
     </div>
   </section>
@@ -707,5 +709,50 @@
     document.querySelectorAll('[data-count]').forEach(el => countObserver.observe(el));
   </script>
 
+  <!-- Contact form → Agentix lead platform. Set endpoint + key from the agency campaign page (platform → Campaigns). -->
+  <script>
+  (function () {
+    var LEADS = { endpoint: 'https://app.agentixwebsolutions.com/api/public/leads', key: '' };
+    var FALLBACK_EMAIL = 'info@agentixwebsolutions.com';
+    var f = document.getElementById('agentix-contact');
+    if (!f) return;
+    var p = new URLSearchParams(location.search), a = {};
+    try { a = JSON.parse(sessionStorage.getItem('ax_attr') || '{}') } catch (e) {}
+    ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','gclid'].forEach(function (k) { if (p.get(k)) a[k] = p.get(k) });
+    if (!a.landing_page_url) { a.landing_page_url = location.href; if (document.referrer) a.referrer = document.referrer }
+    try { sessionStorage.setItem('ax_attr', JSON.stringify(a)) } catch (e) {}
+
+    function done() {
+      f.innerHTML = '<div class="text-center py-12"><div class="w-16 h-16 bg-brand-500/20 rounded-full flex items-center justify-center mx-auto mb-4"><svg class="w-8 h-8 text-brand-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg></div><h3 class="text-2xl font-bold text-white mb-2">Thank you!</h3><p class="text-slate-400">We&rsquo;ll review your business and get back to you within 48 hours.</p></div>';
+    }
+    // Never lose a lead: if the platform is not configured or unreachable, hand off to email.
+    function mailto(d) {
+      var body = ['Name: ' + d.get('name'), 'Business: ' + d.get('business'), 'Phone: ' + d.get('phone'), 'Email: ' + d.get('email'),
+        'Website: ' + d.get('current_website'), 'Industry: ' + d.get('industry')].join('\n');
+      location.href = 'mailto:' + FALLBACK_EMAIL + '?subject=' + encodeURIComponent('Free mockup request') + '&body=' + encodeURIComponent(body);
+      done();
+    }
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var d = new FormData(f), status = f.querySelector('[data-status]'), btn = f.querySelector('button[type=submit]');
+      if (!d.get('name') || !d.get('business') || !d.get('phone')) { status.textContent = 'Please add your name, business and phone.'; return }
+      if (!LEADS.key) return mailto(d);
+      btn.disabled = true; status.textContent = '';
+      fetch(LEADS.endpoint, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          key: LEADS.key, name: d.get('name'), phone: d.get('phone'), email: d.get('email') || undefined,
+          service: 'Website + lead system', ax_hp: d.get('ax_hp') || undefined, attribution: a,
+          consent: 'By submitting you agree we may contact you by phone, text or email about your request.',
+          fields: { business: d.get('business') || '', current_website: d.get('current_website') || '', industry: d.get('industry') || '' }
+        })
+      }).then(function (r) { return r.json() }).then(function (r) {
+        if (r.ok) return done();
+        status.textContent = r.issues ? Object.values(r.issues).join(' ') : (r.error || 'Please check the form.');
+        btn.disabled = false;
+      }).catch(function () { mailto(d) });
+    });
+  })();
+  </script>
 </body>
 </html>

@@ -1,4 +1,6 @@
 export const site = {
+  // Agentix lead platform: paste the campaign's form key (platform → Campaigns) to send leads to the dashboard.
+  leadForm: { endpoint: 'https://app.agentixwebsolutions.com/api/public/leads', key: '' },
   name: 'Heritage Home Roofing',
   tagline: "Atlanta's Highest-Rated Roofing Contractor",
   phone: '(404) 555-0236',
