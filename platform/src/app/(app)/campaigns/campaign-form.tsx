@@ -51,7 +51,7 @@ export function CampaignForm({ action, clients, industries, initial, defaultFiel
           <Input id="industry" name="industry" list="industries" defaultValue={initial?.industry} required />
           <FieldError name="industry" />
         </Field>
-        <Field label="Service" htmlFor="service" hint="Used when the visitor doesn't choose one.">
+        <Field label="Service" htmlFor="service" hint="Shown in the hosted form headline and follow-up messages.">
           <Input id="service" name="service" defaultValue={initial?.service ?? ''} placeholder="e.g. Roof replacement" />
         </Field>
         <Field label="Location / service area" htmlFor="location">

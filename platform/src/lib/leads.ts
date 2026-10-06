@@ -2,11 +2,14 @@ import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from 
 import { db, schema } from '@/db'
 import type { Lead, LeadStatus } from '@/db/schema'
 import { AuthError, canManage, requireClient, tenantWhere, type Ctx } from './tenant'
-import { CORE_FIELDS, leadUpdateSchema, manualLeadSchema, noteSchema, publicLeadSchema } from './validation'
+import { CORE_FIELDS, leadUpdateSchema, manualLeadSchema, manualMessageSchema, noteSchema, publicLeadSchema } from './validation'
 import { emailProvider } from './notify'
 import { sha256 } from './crypto'
 import { log } from './log'
 import { audit } from './audit'
+import { toE164 } from './messaging'
+import { scheduleFollowUps, stopFollowUp, stopReasonForStatus, runDueJobs, sendToLead, channelBlocker } from './followup'
+import { qualifyLead } from './qualification'
 
 export class ValidationError extends Error {
   constructor(public issues: Record<string, string>) {
@@ -83,9 +86,10 @@ export async function captureLead(raw: unknown, meta: CaptureMeta = {}): Promise
       name: input.name,
       email: input.email,
       phone: input.phone,
+      phoneE164: toE164(input.phone),
       zip: input.zip,
       address: input.address,
-      serviceRequested: input.service ?? campaign.service,
+      serviceRequested: input.service, // only what the visitor chose; never a campaign default
       message: input.message,
       consentText: input.consent,
       fields: extraFields,
@@ -101,6 +105,7 @@ export async function captureLead(raw: unknown, meta: CaptureMeta = {}): Promise
       type: 'created', body: `Lead captured via ${campaign.name}`,
       data: { channel: 'form', campaignStatus: campaign.status, userAgent: meta.userAgent?.slice(0, 300) ?? null },
     })
+    await scheduleFollowUps(tx, row!, campaign)
     return row!
   })
 
@@ -264,16 +269,71 @@ export async function updateLead(ctx: Ctx, leadId: string, raw: unknown) {
     set.serviceRequested = patch.serviceRequested
     events.push({ type: 'updated', body: 'Service updated', data: { field: 'service_requested' } })
   }
+  if (patch.qualificationStatus && patch.qualificationStatus !== lead.qualificationStatus) {
+    set.qualificationStatus = patch.qualificationStatus
+    events.push({ type: 'qualified', body: `Qualification set to ${patch.qualificationStatus.replace(/_/g, ' ')} by team`, data: { status: patch.qualificationStatus, decidedBy: 'team' } })
+  }
   if (!events.length) return lead
 
-  return d.transaction(async (tx) => {
-    const [updated] = await tx.update(schema.leads).set(set)
+  const updated = await d.transaction(async (tx) => {
+    const [row] = await tx.update(schema.leads).set(set)
       .where(and(eq(schema.leads.id, leadId), tenantWhere(ctx, schema.leads))).returning()
     await tx.insert(schema.leadEvents).values(events.map((e) => ({
       ...e, organizationId: lead.organizationId, clientId: lead.clientId, leadId, actorUserId: ctx.userId,
     })))
-    return updated!
+    return row!
   })
+  const stop = set.status ? stopReasonForStatus(set.status) : null
+  if (stop) await stopFollowUp(leadId, stop, ctx.userId)
+  return updated
+}
+
+/** Pause/resume automated follow-up for one lead. Resuming does not revive steps already cancelled. */
+export async function setFollowUpPaused(ctx: Ctx, leadId: string, paused: boolean) {
+  const { lead } = await getLead(ctx, leadId)
+  const d = await db()
+  await d.update(schema.leads).set({ followUpPausedAt: paused ? new Date() : null, updatedAt: new Date() })
+    .where(and(eq(schema.leads.id, leadId), tenantWhere(ctx, schema.leads)))
+  if (paused) await stopFollowUp(leadId, 'paused by team', ctx.userId)
+  else await d.insert(schema.leadEvents).values({ organizationId: lead.organizationId, clientId: lead.clientId, leadId, actorUserId: ctx.userId, type: 'follow_up', body: 'Automated follow-up unpaused (cancelled steps stay cancelled)' })
+}
+
+export async function requalify(ctx: Ctx, leadId: string) {
+  await getLead(ctx, leadId)
+  return qualifyLead(leadId, ctx.userId)
+}
+
+export async function listLeadActivity(ctx: Ctx, leadId: string) {
+  await getLead(ctx, leadId)
+  const d = await db()
+  const [messages, jobs] = await Promise.all([
+    d.select({ message: schema.messages, senderName: schema.users.name }).from(schema.messages)
+      .leftJoin(schema.users, eq(schema.messages.sentByUserId, schema.users.id))
+      .where(eq(schema.messages.leadId, leadId)).orderBy(asc(schema.messages.createdAt)),
+    d.select().from(schema.scheduledJobs).where(eq(schema.scheduledJobs.leadId, leadId)).orderBy(asc(schema.scheduledJobs.step), asc(schema.scheduledJobs.runAt)),
+  ])
+  return { messages, jobs }
+}
+
+/** Manual one-off text/email from the lead page. Same consent and opt-out rules as automation. */
+export async function sendManualMessage(ctx: Ctx, leadId: string, raw: unknown) {
+  const input = manualMessageSchema.parse(raw)
+  const { lead } = await getLead(ctx, leadId)
+  const blocker = await channelBlocker(lead, input.channel)
+  if (blocker) throw new ValidationError({ channel: `Can't send: ${blocker}` })
+  try {
+    await sendToLead(lead, input.channel, input.body, { subject: input.subject, sentByUserId: ctx.userId })
+  } catch {
+    throw new ValidationError({ body: 'The message could not be sent. Check the messaging provider settings.' })
+  }
+  const d = await db()
+  await d.insert(schema.leadEvents).values({ organizationId: lead.organizationId, clientId: lead.clientId, leadId, actorUserId: ctx.userId, type: 'message', body: `${input.channel === 'sms' ? 'Text' : 'Email'} sent by team`, data: { channel: input.channel } })
+}
+
+/** Post-capture pipeline: qualify, then send anything already due (the instant reply). Never throws. */
+export async function afterCapture(leadId: string) {
+  try { await qualifyLead(leadId) } catch (err) { log.error('after_capture.qualify_failed', err, { leadId }) }
+  try { await runDueJobs({ leadId }) } catch (err) { log.error('after_capture.jobs_failed', err, { leadId }) }
 }
 
 export async function addNote(ctx: Ctx, leadId: string, raw: unknown) {
@@ -298,9 +358,11 @@ export async function createManualLead(ctx: Ctx, raw: unknown) {
   const lead = await d.transaction(async (tx) => {
     const [row] = await tx.insert(schema.leads).values({
       organizationId: ctx.orgId, clientId: client.id, campaignId: input.campaignId,
-      name: input.name, email: input.email, phone: input.phone, address: input.address, zip: input.zip,
+      name: input.name, email: input.email, phone: input.phone, phoneE164: toE164(input.phone),
+      address: input.address, zip: input.zip, origin: 'team',
       serviceRequested: input.service, message: input.message, source: input.source,
       estimatedValueCents: toCents(input.estimatedValue),
+      consentText: input.smsConsent ? `Customer agreed to texts (recorded by ${ctx.name})` : null,
     }).returning()
     await tx.insert(schema.leadEvents).values({
       organizationId: ctx.orgId, clientId: client.id, leadId: row!.id, actorUserId: ctx.userId,

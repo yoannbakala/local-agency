@@ -47,6 +47,10 @@ export default async function NewLeadPage() {
           </Field>
           <Field label="Estimated project value ($)" htmlFor="estimatedValue"><Input id="estimatedValue" name="estimatedValue" type="number" min={0} /></Field>
           <Field label="Notes" htmlFor="message" className="sm:col-span-2"><Textarea id="message" name="message" /></Field>
+          <label className="flex items-start gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" name="smsConsent" className="mt-0.5 accent-[var(--color-accent)]" />
+            <span>The customer agreed to receive text messages about this request <span className="block text-xs text-ink-3">Required before anyone can text them. Your name is recorded with the consent.</span></span>
+          </label>
           <div className="flex justify-end gap-2 sm:col-span-2">
             <ButtonLink href="/leads" variant="ghost">Cancel</ButtonLink>
             <SubmitButton>Create lead</SubmitButton>

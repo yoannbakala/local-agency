@@ -8,7 +8,7 @@ import { listLeads } from '@/lib/leads'
 import { embedSnippet } from '@/lib/embed'
 import { DEFAULT_FORM_FIELDS, INDUSTRIES } from '@/lib/validation'
 import { ConfirmAction, CopyButton } from '@/components/client'
-import { Badge, ButtonLink, Card, CardHeader, PageHeader, CAMPAIGN_TONE, StatusBadge, timeAgo } from '@/components/ui'
+import { Card, CardHeader, StatusBadge, timeAgo } from '@/components/ui'
 import { rotateKeyAction, updateCampaignAction } from '../../actions'
 import { CampaignForm } from '../campaign-form'
 import { uuidParam } from '../../options'
@@ -19,8 +19,8 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   const ctx = await requireCtx()
   const { id } = await params
   if (!uuidParam(id)) notFound()
-  const { campaign: c, clientName } = await orNotFound(getCampaign(ctx, id))
-  const { rows, total } = await listLeads(ctx, { campaignId: c.id, limit: 5 })
+  const { campaign: c } = await orNotFound(getCampaign(ctx, id))
+  const { rows } = await listLeads(ctx, { campaignId: c.id, limit: 5 })
   const appUrl = process.env.APP_URL ?? 'http://localhost:3100'
   const hostedUrl = `${appUrl}/f/${c.publicKey}`
   const trackedUrl = `${hostedUrl}?utm_source=google&utm_medium=cpc&utm_campaign=${encodeURIComponent(c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'))}`
@@ -28,16 +28,6 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
   return (
     <>
-      <Link href="/campaigns" className="text-xs font-medium text-ink-3 hover:text-ink">← Campaigns</Link>
-      <PageHeader
-        title={<span className="flex items-center gap-3">{c.name}<Badge tone={CAMPAIGN_TONE[c.status]}>{c.status}</Badge></span>}
-        description={`${clientName} · ${c.industry}${c.location ? ` · ${c.location}` : ''}`}
-        actions={<>
-          <ButtonLink href={`/leads?campaign=${c.id}`} variant="secondary">View {total} {total === 1 ? 'lead' : 'leads'}</ButtonLink>
-          <ButtonLink href={hostedUrl} target="_blank" variant="secondary">Open hosted form ↗</ButtonLink>
-        </>}
-      />
-
       <div className="grid gap-6 xl:grid-cols-[1fr_420px]">
         <div className="space-y-6">
           {agency ? (

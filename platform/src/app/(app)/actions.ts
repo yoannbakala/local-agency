@@ -5,8 +5,8 @@ import { redirect, unstable_rethrow } from 'next/navigation'
 import { ZodError } from 'zod'
 import { requireCtx } from '@/lib/session'
 import { AuthError } from '@/lib/tenant'
-import { addNote, createManualLead, updateLead, ValidationError } from '@/lib/leads'
-import { createCampaign, createClient, inviteUser, rotateCampaignKey, setUserDisabled, updateCampaign, updateClient } from '@/lib/admin'
+import { addNote, createManualLead, requalify, sendManualMessage, setFollowUpPaused, updateLead, ValidationError } from '@/lib/leads'
+import { createCampaign, createClient, inviteUser, rotateCampaignKey, setUserDisabled, updateCampaign, updateClient, updateFollowUpConfig, updateQualificationConfig } from '@/lib/admin'
 import { emailList } from '@/lib/validation'
 import { log } from '@/lib/log'
 import type { ActionResult } from '@/components/client'
@@ -103,6 +103,7 @@ export async function createLeadAction(_: ActionResult, fd: FormData) {
       clientId: s(fd, 'clientId'), campaignId: s(fd, 'campaignId'), name: s(fd, 'name'), email: s(fd, 'email'),
       phone: s(fd, 'phone'), address: s(fd, 'address'), zip: s(fd, 'zip'), service: s(fd, 'service'),
       source: s(fd, 'source') || 'manual', estimatedValue: s(fd, 'estimatedValue') || undefined, message: s(fd, 'message'),
+      smsConsent: fd.get('smsConsent') === 'on',
     })).id
   })
   if (r?.ok) redirect(`/leads/${id}`)
@@ -113,7 +114,7 @@ export async function updateLeadAction(_: ActionResult, fd: FormData) {
   return run(async () => {
     const id = s(fd, 'leadId')!
     const patch: Record<string, unknown> = {}
-    for (const k of ['status', 'serviceRequested'] as const) if (fd.has(k)) patch[k] = s(fd, k)
+    for (const k of ['status', 'serviceRequested', 'qualificationStatus'] as const) if (fd.has(k) && s(fd, k)) patch[k] = s(fd, k)
     if (fd.has('assignedUserId')) patch.assignedUserId = s(fd, 'assignedUserId') || null
     if (fd.has('estimatedValue')) patch.estimatedValue = s(fd, 'estimatedValue') || null
     if (fd.has('nextFollowUpAt')) patch.nextFollowUpAt = s(fd, 'nextFollowUpAt') || null
@@ -155,5 +156,58 @@ export async function toggleUserAction(_: ActionResult, fd: FormData) {
     await setUserDisabled(await requireCtx(), s(fd, 'userId')!, s(fd, 'disable') === '1')
     revalidatePath('/team')
     return { ok: true, message: 'User updated' }
+  })
+}
+
+// ----- M2: qualification, follow-up, messaging -----
+
+function jsonField(fd: FormData, k: string): unknown {
+  try { return JSON.parse(s(fd, k) ?? 'null') } catch { return null }
+}
+
+export async function saveQualificationAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const id = s(fd, 'id')!
+    await updateQualificationConfig(await requireCtx(), id, jsonField(fd, 'config'))
+    revalidatePath(`/campaigns/${id}/qualification`)
+    return { ok: true, message: 'Qualification rules saved. New leads use them right away.' }
+  })
+}
+
+export async function saveFollowUpAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const id = s(fd, 'id')!
+    await updateFollowUpConfig(await requireCtx(), id, jsonField(fd, 'config'))
+    revalidatePath(`/campaigns/${id}/follow-up`)
+    return { ok: true, message: 'Follow-up sequence saved. It applies to new leads.' }
+  })
+}
+
+export async function requalifyAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const id = s(fd, 'leadId')!
+    const r = await requalify(await requireCtx(), id)
+    revalidatePath(`/leads/${id}`)
+    return r ? { ok: true, message: `Qualification: ${r.status.replace(/_/g, ' ')}` } : { ok: false, message: 'No qualification rules or AI configured for this campaign' }
+  })
+}
+
+export async function pauseFollowUpAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const id = s(fd, 'leadId')!
+    const paused = s(fd, 'paused') === '1'
+    await setFollowUpPaused(await requireCtx(), id, paused)
+    revalidatePath(`/leads/${id}`)
+    return { ok: true, message: paused ? 'Automated follow-up paused' : 'Automated follow-up unpaused' }
+  })
+}
+
+export async function sendMessageAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const id = s(fd, 'leadId')!
+    const channel = s(fd, 'channel')
+    await sendManualMessage(await requireCtx(), id, { channel, subject: s(fd, 'subject'), body: s(fd, 'body') })
+    revalidatePath(`/leads/${id}`)
+    return { ok: true, message: channel === 'sms' ? 'Text sent' : 'Email sent' }
   })
 }

@@ -68,6 +68,30 @@ export type FormField = {
   options?: string[]
 }
 
+export type QualificationRule = 'must_be_provided' | 'must_be_one_of' | 'disqualify_if_one_of'
+export type QualificationCriterion = { id: string; label: string; field: string; rule: QualificationRule; values: string[] }
+export type QualificationConfig = {
+  criteria: QualificationCriterion[]
+  ai: { enabled: boolean; instructions: string }
+}
+export type FollowUpStep = { delayMinutes: number; channel: 'sms' | 'email'; subject?: string; body: string }
+export type FollowUpConfig = { enabled: boolean; stopOnReply: boolean; skipNotQualified: boolean; steps: FollowUpStep[] }
+
+/** Stored on the lead. `source` says where each fact came from — the AI never writes 'customer' or 'team'. */
+export type QualificationResult = {
+  status: 'qualified' | 'potentially_qualified' | 'not_qualified'
+  decidedBy: 'rules' | 'ai' | 'none'
+  criteria: { id: string; label: string; outcome: 'pass' | 'fail' | 'unknown'; value: string | null; source: 'customer' | 'team' | null }[]
+  ai?: {
+    model: string
+    summary: string
+    inferred: { label: string; value: string; basis: string }[]
+    recommendation: 'qualified' | 'potentially_qualified' | 'not_qualified'
+    reason: string
+  } | { error: string }
+  evaluatedAt: string
+}
+
 export const campaigns = pgTable('campaigns', {
   id: id(),
   organizationId: orgId(),
@@ -83,6 +107,10 @@ export const campaigns = pgTable('campaigns', {
   formFields: jsonb('form_fields').$type<FormField[]>().notNull(),
   avgJobValueCents: integer('avg_job_value_cents'),
   notifyEmails: text('notify_emails').array().notNull().default(sql`'{}'::text[]`),
+  qualification: jsonb('qualification').$type<QualificationConfig>().notNull()
+    .default({ criteria: [], ai: { enabled: false, instructions: '' } }),
+  followUp: jsonb('follow_up').$type<FollowUpConfig>().notNull()
+    .default({ enabled: false, stopOnReply: true, skipNotQualified: true, steps: [] }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [
@@ -98,6 +126,8 @@ export const leads = pgTable('leads', {
   campaignId: uuid('campaign_id').references(() => campaigns.id, { onDelete: 'set null' }),
   name: text('name').notNull(),
   phone: text('phone'),
+  // Normalised +1XXXXXXXXXX for SMS sending and inbound matching.
+  phoneE164: text('phone_e164'),
   email: text('email'),
   address: text('address'),
   zip: text('zip'),
@@ -111,6 +141,10 @@ export const leads = pgTable('leads', {
   lastContactAt: timestamp('last_contact_at', { withTimezone: true }),
   nextFollowUpAt: timestamp('next_follow_up_at', { withTimezone: true }),
   optedOutAt: timestamp('opted_out_at', { withTimezone: true }),
+  followUpPausedAt: timestamp('follow_up_paused_at', { withTimezone: true }),
+  qualification: jsonb('qualification').$type<QualificationResult>(),
+  // 'customer' = submitted through a form; 'team' = entered by staff.
+  origin: text('origin').notNull().default('customer'),
   consentText: text('consent_text'),
   // Extra configurable form answers, exactly as submitted by the visitor.
   fields: jsonb('fields').$type<Record<string, string>>().notNull().default({}),
@@ -132,6 +166,7 @@ export const leads = pgTable('leads', {
   index('leads_status_idx').on(t.clientId, t.status),
   index('leads_source_idx').on(t.clientId, t.source),
   index('leads_created_idx').on(t.createdAt),
+  index('leads_phone_e164_idx').on(t.phoneE164),
 ])
 
 // Timeline + communication history for a lead (notes, status changes, notifications, messages).
@@ -146,6 +181,58 @@ export const leadEvents = pgTable('lead_events', {
   data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: createdAt(),
 }, (t) => [index('lead_events_lead_idx').on(t.leadId, t.createdAt)])
+
+export const messageDirection = pgEnum('message_direction', ['outbound', 'inbound'])
+export const messageChannel = pgEnum('message_channel', ['sms', 'email'])
+
+// One conversation per lead: every SMS/email in or out.
+export const messages = pgTable('messages', {
+  id: id(),
+  organizationId: orgId(),
+  clientId: clientId(),
+  leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
+  direction: messageDirection('direction').notNull(),
+  channel: messageChannel('channel').notNull(),
+  toAddress: text('to_address').notNull(),
+  fromAddress: text('from_address'),
+  subject: text('subject'),
+  body: text('body').notNull(),
+  status: text('status').notNull(), // sent | failed | received | logged
+  provider: text('provider').notNull(),
+  providerId: text('provider_id'),
+  error: text('error'),
+  sentByUserId: uuid('sent_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+  jobId: uuid('job_id'),
+  createdAt: createdAt(),
+}, (t) => [index('messages_lead_idx').on(t.leadId, t.createdAt)])
+
+export const jobStatus = pgEnum('job_status', ['pending', 'running', 'done', 'skipped', 'failed', 'cancelled'])
+
+// Durable work queue (follow-up steps today; reminders later). Claimed with FOR UPDATE SKIP LOCKED.
+export const scheduledJobs = pgTable('scheduled_jobs', {
+  id: id(),
+  organizationId: orgId(),
+  clientId: clientId(),
+  leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  step: integer('step').notNull().default(0),
+  runAt: timestamp('run_at', { withTimezone: true }).notNull(),
+  status: jobStatus('status').notNull().default('pending'),
+  attempts: integer('attempts').notNull().default(0),
+  lockedAt: timestamp('locked_at', { withTimezone: true }),
+  result: text('result'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index('jobs_due_idx').on(t.status, t.runAt),
+  index('jobs_lead_idx').on(t.leadId),
+])
+
+// Carrier-level SMS opt-outs (STOP) apply to every client sending from our numbers.
+export const smsOptOuts = pgTable('sms_opt_outs', {
+  phoneE164: text('phone_e164').primaryKey(),
+  createdAt: createdAt(),
+})
 
 export const auditLogs = pgTable('audit_logs', {
   id: id(),
@@ -165,6 +252,8 @@ export const rateLimits = pgTable('rate_limits', {
 })
 
 export type Lead = typeof leads.$inferSelect
+export type Message = typeof messages.$inferSelect
+export type Job = typeof scheduledJobs.$inferSelect
 export type Campaign = typeof campaigns.$inferSelect
 export type Client = typeof clients.$inferSelect
 export type User = typeof users.$inferSelect

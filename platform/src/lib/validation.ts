@@ -50,6 +50,13 @@ export const manualLeadSchema = z.object({
   source: str(60).min(1).default('manual'),
   estimatedValue: z.coerce.number().min(0).max(100_000_000).optional(),
   message: optStr(5000),
+  smsConsent: z.boolean().default(false),
+})
+
+export const manualMessageSchema = z.object({
+  channel: z.enum(['sms', 'email']),
+  subject: optStr(200),
+  body: str(1600).min(1, 'Write a message'),
 })
 
 export const leadUpdateSchema = z.object({
@@ -58,6 +65,7 @@ export const leadUpdateSchema = z.object({
   estimatedValue: z.coerce.number().min(0).max(100_000_000).nullable().optional(),
   nextFollowUpAt: z.coerce.date().nullable().optional(),
   serviceRequested: optStr(200),
+  qualificationStatus: z.enum(['qualified', 'potentially_qualified', 'not_qualified']).optional(),
 })
 
 export const noteSchema = z.object({ body: str(5000).min(1, 'Note cannot be empty') })
@@ -91,6 +99,31 @@ export const campaignSchema = z.object({
   avgJobValue: z.coerce.number().min(0).max(100_000_000).optional(),
   notifyEmails: z.array(email).max(10).default([]),
   formFields: z.array(formFieldSchema).min(1).max(30),
+})
+
+const criterionSchema = z.object({
+  id: z.string().min(1).max(40),
+  label: str(80).min(1, 'Give each rule a label'),
+  field: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'Choose a form field'),
+  rule: z.enum(['must_be_provided', 'must_be_one_of', 'disqualify_if_one_of']),
+  values: z.array(str(100)).max(200),
+}).refine((c) => c.rule === 'must_be_provided' || c.values.length > 0, { message: 'Add at least one value', path: ['values'] })
+
+export const qualificationConfigSchema = z.object({
+  criteria: z.array(criterionSchema).max(20),
+  ai: z.object({ enabled: z.boolean(), instructions: z.string().trim().max(2000) }),
+})
+
+export const followUpConfigSchema = z.object({
+  enabled: z.boolean(),
+  stopOnReply: z.boolean(),
+  skipNotQualified: z.boolean(),
+  steps: z.array(z.object({
+    delayMinutes: z.number().int().min(0).max(60 * 24 * 60),
+    channel: z.enum(['sms', 'email']),
+    subject: optStr(200),
+    body: str(1600).min(1, 'Each step needs a message'),
+  })).max(10),
 })
 
 export const userInviteSchema = z.object({

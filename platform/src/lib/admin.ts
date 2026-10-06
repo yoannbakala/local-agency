@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { db, schema } from '@/db'
 import { AuthError, isAgency, requireAgency, requireClient, tenantWhere, type Ctx } from './tenant'
-import { campaignSchema, clientSchema, userInviteSchema } from './validation'
+import { campaignSchema, clientSchema, followUpConfigSchema, qualificationConfigSchema, userInviteSchema } from './validation'
 import { randomToken } from './crypto'
 import { issueInvite } from './users'
 import { audit } from './audit'
@@ -169,4 +169,30 @@ export async function setUserDisabled(ctx: Ctx, userId: string, disabled: boolea
     .returning()
   if (!u) throw new AuthError(404, 'User not found')
   await audit(ctx, disabled ? 'user.disable' : 'user.enable', 'user', userId)
+}
+
+// ----- Campaign automation settings -----
+
+export async function updateQualificationConfig(ctx: Ctx, campaignId: string, raw: unknown) {
+  requireAgency(ctx)
+  const { campaign } = await getCampaign(ctx, campaignId)
+  const config = qualificationConfigSchema.parse(raw)
+  const fields = new Set(campaign.formFields.map((f) => f.name))
+  const bad = config.criteria.find((c) => !fields.has(c.field))
+  if (bad) throw new ValidationError({ criteria: `"${bad.label}" uses a field this campaign's form doesn't have` })
+  const d = await db()
+  await d.update(schema.campaigns).set({ qualification: config, updatedAt: new Date() })
+    .where(and(eq(schema.campaigns.id, campaignId), tenantWhere(ctx, schema.campaigns)))
+  await audit(ctx, 'campaign.qualification_update', 'campaign', campaignId, { rules: config.criteria.length, ai: config.ai.enabled })
+}
+
+export async function updateFollowUpConfig(ctx: Ctx, campaignId: string, raw: unknown) {
+  requireAgency(ctx)
+  await getCampaign(ctx, campaignId)
+  const config = followUpConfigSchema.parse(raw)
+  if (config.enabled && !config.steps.length) throw new ValidationError({ steps: 'Add at least one step, or turn follow-up off' })
+  const d = await db()
+  await d.update(schema.campaigns).set({ followUp: config, updatedAt: new Date() })
+    .where(and(eq(schema.campaigns.id, campaignId), tenantWhere(ctx, schema.campaigns)))
+  await audit(ctx, 'campaign.follow_up_update', 'campaign', campaignId, { enabled: config.enabled, steps: config.steps.length })
 }

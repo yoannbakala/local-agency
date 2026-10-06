@@ -3,7 +3,9 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { uuidParam } from '../../options'
 import { requireCtx, orNotFound } from '@/lib/session'
-import { assignableUsers, getLead } from '@/lib/leads'
+import { assignableUsers, getLead, listLeadActivity } from '@/lib/leads'
+import { channelBlocker } from '@/lib/followup'
+import { ConversationCard, FollowUpCard, QualificationCard } from './panels'
 import { getCampaign } from '@/lib/admin'
 import { LEAD_STATUSES } from '@/lib/validation'
 import { ActionForm, FieldError, SubmitButton } from '@/components/client'
@@ -14,7 +16,8 @@ export const metadata: Metadata = { title: 'Lead' }
 
 const EVENT_LABEL: Record<string, string> = {
   created: 'Created', status_changed: 'Status', note: 'Note', assigned: 'Assignment',
-  updated: 'Update', notification_sent: 'Alert sent',
+  updated: 'Update', notification_sent: 'Alert sent', qualified: 'Qualification', follow_up: 'Follow-up',
+  follow_up_stopped: 'Follow-up', message: 'Message',
 }
 
 export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
@@ -22,9 +25,12 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const { id } = await params
   if (!uuidParam(id)) notFound()
   const { lead, campaignName, clientName, events } = await orNotFound(getLead(ctx, id))
-  const [users, campaign] = await Promise.all([
+  const [users, campaign, activity, smsBlocked, emailBlocked] = await Promise.all([
     assignableUsers(ctx, lead.clientId),
     lead.campaignId ? getCampaign(ctx, lead.campaignId).catch(() => null) : null,
+    listLeadActivity(ctx, lead.id),
+    channelBlocker(lead, 'sms'),
+    channelBlocker(lead, 'email'),
   ])
   const labelFor = (name: string) => campaign?.campaign.formFields.find((f) => f.name === name)?.label ?? name.replace(/_/g, ' ')
   const attribution = [
@@ -61,7 +67,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-6">
           <Card>
-            <CardHeader title="Request" description="Exactly what the customer submitted" action={<Badge tone="info">Supplied by customer</Badge>} />
+            <CardHeader title="Request" description={lead.origin === 'team' ? 'Details entered by your team' : 'Exactly what the customer submitted'} action={<Badge tone="info">{lead.origin === 'team' ? 'Entered by team' : 'Supplied by customer'}</Badge>} />
             <dl className="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2">
               <Item label="Phone" value={lead.phone} />
               <Item label="Email" value={lead.email} />
@@ -75,6 +81,8 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             )}
             {lead.consentText && <div className="border-t border-line px-5 py-3 text-xs text-ink-3">Consent captured: “{lead.consentText}”</div>}
           </Card>
+
+          <ConversationCard lead={lead} messages={activity.messages} smsBlocked={smsBlocked} emailBlocked={emailBlocked} />
 
           <Card>
             <CardHeader title="Activity" description="Notes, status changes and communication history" />
@@ -132,15 +140,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             </ActionForm>
           </Card>
 
-          <Card>
-            <CardHeader title="Qualification" />
-            <div className="p-5 text-sm text-ink-2">
-              <Badge tone={lead.qualificationStatus === 'qualified' ? 'good' : lead.qualificationStatus === 'not_qualified' ? 'bad' : 'neutral'}>
-                {lead.qualificationStatus.replace(/_/g, ' ')}
-              </Badge>
-              <p className="mt-2 text-xs text-ink-3">Automatic qualification turns on once rules are set for this campaign.</p>
-            </div>
-          </Card>
+          <QualificationCard lead={lead} />
+
+          <FollowUpCard lead={lead} jobs={activity.jobs} config={campaign?.campaign.followUp ?? null} />
 
           <Card>
             <CardHeader title="Attribution" description="Where this lead came from" />

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { captureLead } from '@/lib/leads'
+import { after } from 'next/server'
+import { afterCapture, captureLead } from '@/lib/leads'
 import { rateLimit } from '@/lib/rate-limit'
 import { log } from '@/lib/log'
 
@@ -42,7 +43,11 @@ export async function POST(req: NextRequest) {
   try {
     const result = await captureLead(body, { ip, userAgent: req.headers.get('user-agent') })
     if (!result.ok) return json({ ok: false, error: result.error, issues: result.issues }, result.status)
-    if (!result.duplicate) log.info('lead.captured', { leadId: result.leadId })
+    if (!result.duplicate) {
+      log.info('lead.captured', { leadId: result.leadId })
+      // Qualify + send the instant reply after the response, so the visitor never waits on AI or SMS.
+      after(() => afterCapture(result.leadId))
+    }
     return json({ ok: true }, 201)
   } catch (err) {
     log.error('lead.capture_failed', err)
