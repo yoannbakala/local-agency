@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { ComponentProps, ReactNode } from 'react'
-import type { LeadStatus } from '@/db/schema'
+import type { AppointmentStatus, LeadStatus } from '@/db/schema'
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 
@@ -152,3 +152,8 @@ export function timeAgo(date: Date) {
 }
 
 export const CAMPAIGN_TONE: Record<string, Tone> = { draft: 'neutral', active: 'good', paused: 'warn', archived: 'neutral' }
+
+export const APPT_META: Record<AppointmentStatus, { label: string; tone: Tone }> = {
+  scheduled: { label: 'Scheduled', tone: 'info' }, confirmed: { label: 'Confirmed', tone: 'good' }, rescheduled: { label: 'Rescheduled', tone: 'neutral' },
+  completed: { label: 'Completed', tone: 'good' }, no_show: { label: 'No-show', tone: 'bad' }, cancelled: { label: 'Cancelled', tone: 'neutral' },
+}

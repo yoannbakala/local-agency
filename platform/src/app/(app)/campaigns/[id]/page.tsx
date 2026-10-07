@@ -9,7 +9,10 @@ import { embedSnippet } from '@/lib/embed'
 import { DEFAULT_FORM_FIELDS, INDUSTRIES } from '@/lib/validation'
 import { ConfirmAction, CopyButton } from '@/components/client'
 import { Card, CardHeader, StatusBadge, timeAgo } from '@/components/ui'
-import { rotateKeyAction, updateCampaignAction } from '../../actions'
+import { rotateKeyAction, setCampaignAppointmentTypeAction, updateCampaignAction } from '../../actions'
+import { listBookingSettings } from '@/lib/booking'
+import { ActionForm, SubmitButton } from '@/components/client'
+import { Select } from '@/components/ui'
 import { CampaignForm } from '../campaign-form'
 import { uuidParam } from '../../options'
 
@@ -20,7 +23,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   const { id } = await params
   if (!uuidParam(id)) notFound()
   const { campaign: c } = await orNotFound(getCampaign(ctx, id))
-  const { rows } = await listLeads(ctx, { campaignId: c.id, limit: 5 })
+  const [{ rows }, { types }] = await Promise.all([listLeads(ctx, { campaignId: c.id, limit: 5 }), listBookingSettings(ctx, c.clientId)])
   const appUrl = process.env.APP_URL ?? 'http://localhost:3100'
   const hostedUrl = `${appUrl}/f/${c.publicKey}`
   const trackedUrl = `${hostedUrl}?utm_source=google&utm_medium=cpc&utm_campaign=${encodeURIComponent(c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'))}`
@@ -59,6 +62,19 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
         </div>
 
         <div className="space-y-6">
+          {agency && (
+            <Card>
+              <CardHeader title="Booking" description="What leads from this campaign book from their link." />
+              <ActionForm action={setCampaignAppointmentTypeAction} className="flex gap-2 p-5">
+                <input type="hidden" name="id" value={c.id} />
+                <Select name="appointmentTypeId" defaultValue={c.appointmentTypeId ?? ''} aria-label="Appointment type">
+                  <option value="">{types.length ? 'Let them choose from all active types' : 'No appointment types yet'}</option>
+                  {types.map((t) => <option key={t.id} value={t.id}>{t.name}{t.active ? '' : ' (closed)'}</option>)}
+                </Select>
+                <SubmitButton variant="secondary">Save</SubmitButton>
+              </ActionForm>
+            </Card>
+          )}
           <Card>
             <CardHeader title="Campaign link" description="A hosted, mobile-first lead form. Add UTM tags per ad or email." />
             <div className="space-y-3 p-5">

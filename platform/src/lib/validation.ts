@@ -126,6 +126,31 @@ export const followUpConfigSchema = z.object({
   })).max(10),
 })
 
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM')
+const dayHours = z.array(z.object({ start: hhmm, end: hhmm }).refine((w) => w.start < w.end, { message: 'Closing time must be after opening time' })).max(4)
+
+export const appointmentTypeSchema = z.object({
+  name: str(80).min(1, 'Name is required'),
+  description: optStr(500),
+  durationMinutes: z.coerce.number().int().min(10).max(8 * 60),
+  bufferMinutes: z.coerce.number().int().min(0).max(4 * 60),
+  slotIntervalMinutes: z.coerce.number().int().min(5).max(4 * 60),
+  minNoticeHours: z.coerce.number().int().min(0).max(14 * 24),
+  maxDaysAhead: z.coerce.number().int().min(1).max(90),
+  locationType: z.enum(['customer_address', 'business_address', 'phone', 'video']),
+  locationDetail: optStr(300),
+  schedule: z.object({ '0': dayHours, '1': dayHours, '2': dayHours, '3': dayHours, '4': dayHours, '5': dayHours, '6': dayHours }),
+  staffIds: z.array(z.string().uuid()).max(50).default([]),
+  active: z.boolean().default(true),
+})
+
+export const staffSchema = z.object({
+  name: str(80).min(1, 'Name is required'),
+  email: email.optional().or(z.literal('').transform(() => undefined)),
+  phone: optStr(40),
+  active: z.boolean().default(true),
+})
+
 export const userInviteSchema = z.object({
   name: str(120).min(1),
   email,

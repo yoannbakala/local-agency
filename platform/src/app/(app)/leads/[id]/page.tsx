@@ -6,6 +6,10 @@ import { requireCtx, orNotFound } from '@/lib/session'
 import { assignableUsers, getLead, listLeadActivity } from '@/lib/leads'
 import { channelBlocker } from '@/lib/followup'
 import { ConversationCard, FollowUpCard, QualificationCard } from './panels'
+import { AppointmentsCard } from './appointments-card'
+import { listAppointments, listBookingSettings } from '@/lib/booking'
+import { bookingUrl } from '@/lib/links'
+import { requireClient } from '@/lib/tenant'
 import { getCampaign } from '@/lib/admin'
 import { LEAD_STATUSES } from '@/lib/validation'
 import { ActionForm, FieldError, SubmitButton } from '@/components/client'
@@ -17,7 +21,7 @@ export const metadata: Metadata = { title: 'Lead' }
 const EVENT_LABEL: Record<string, string> = {
   created: 'Created', status_changed: 'Status', note: 'Note', assigned: 'Assignment',
   updated: 'Update', notification_sent: 'Alert sent', qualified: 'Qualification', follow_up: 'Follow-up',
-  follow_up_stopped: 'Follow-up', message: 'Message',
+  follow_up_stopped: 'Follow-up', message: 'Message', appointment: 'Appointment',
 }
 
 export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
@@ -25,12 +29,15 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const { id } = await params
   if (!uuidParam(id)) notFound()
   const { lead, campaignName, clientName, events } = await orNotFound(getLead(ctx, id))
-  const [users, campaign, activity, smsBlocked, emailBlocked] = await Promise.all([
+  const [users, campaign, activity, smsBlocked, emailBlocked, appts, booking, client] = await Promise.all([
     assignableUsers(ctx, lead.clientId),
     lead.campaignId ? getCampaign(ctx, lead.campaignId).catch(() => null) : null,
     listLeadActivity(ctx, lead.id),
     channelBlocker(lead, 'sms'),
     channelBlocker(lead, 'email'),
+    listAppointments(ctx, { leadId: lead.id }),
+    listBookingSettings(ctx, lead.clientId),
+    requireClient(ctx, lead.clientId),
   ])
   const labelFor = (name: string) => campaign?.campaign.formFields.find((f) => f.name === name)?.label ?? name.replace(/_/g, ' ')
   const attribution = [
@@ -139,6 +146,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               <SubmitButton className="w-full">Save changes</SubmitButton>
             </ActionForm>
           </Card>
+
+          <AppointmentsCard leadId={lead.id} appointments={appts.map((a) => ({ ...a.appt, staffName: a.staffName }))}
+            types={booking.types} staff={booking.staff} timeZone={client.timezone} bookingLink={bookingUrl(lead.id)} />
 
           <QualificationCard lead={lead} />
 

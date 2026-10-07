@@ -85,7 +85,8 @@ export function QualificationCard({ lead }: { lead: Lead }) {
 const JOB_TONE: Record<string, Tone> = { pending: 'info', running: 'info', done: 'good', skipped: 'neutral', failed: 'bad', cancelled: 'neutral' }
 const JOB_LABEL: Record<string, string> = { pending: 'Scheduled', running: 'Sending', done: 'Sent', skipped: 'Skipped', failed: 'Failed', cancelled: 'Stopped' }
 
-export function FollowUpCard({ lead, jobs, config }: { lead: Lead; jobs: Job[]; config: FollowUpConfig | null }) {
+export function FollowUpCard({ lead, jobs: allJobs, config }: { lead: Lead; jobs: Job[]; config: FollowUpConfig | null }) {
+  const jobs = allJobs.filter((j) => j.kind === 'follow_up') // reminders are shown with the appointment
   const active = jobs.some((j) => j.status === 'pending')
   return (
     <Card>

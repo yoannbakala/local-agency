@@ -15,6 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: '/dashboard', label: 'Overview', icon: 'chart' },
     { href: '/leads', label: 'Leads', icon: 'users', exact: true },
     { href: '/leads/pipeline', label: 'Pipeline', icon: 'columns' },
+    { href: '/appointments', label: 'Appointments', icon: 'calendar' },
     { href: '/campaigns', label: 'Campaigns', icon: 'target' },
     ...(agency ? [{ href: '/clients', label: 'Clients', icon: 'building' }] : []),
     ...(agency || ctx.role === 'client_admin' ? [{ href: '/team', label: 'Team', icon: 'key' }] : []),

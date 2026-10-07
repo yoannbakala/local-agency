@@ -196,3 +196,17 @@ export async function updateFollowUpConfig(ctx: Ctx, campaignId: string, raw: un
     .where(and(eq(schema.campaigns.id, campaignId), tenantWhere(ctx, schema.campaigns)))
   await audit(ctx, 'campaign.follow_up_update', 'campaign', campaignId, { enabled: config.enabled, steps: config.steps.length })
 }
+
+export async function setCampaignAppointmentType(ctx: Ctx, campaignId: string, typeId: string | null) {
+  requireAgency(ctx)
+  const { campaign } = await getCampaign(ctx, campaignId)
+  const d = await db()
+  if (typeId) {
+    const [t] = await d.select({ id: schema.appointmentTypes.id }).from(schema.appointmentTypes)
+      .where(and(eq(schema.appointmentTypes.id, typeId), eq(schema.appointmentTypes.clientId, campaign.clientId)))
+    if (!t) throw new ValidationError({ appointmentTypeId: 'Choose one of this client’s appointment types' })
+  }
+  await d.update(schema.campaigns).set({ appointmentTypeId: typeId, updatedAt: new Date() })
+    .where(and(eq(schema.campaigns.id, campaignId), tenantWhere(ctx, schema.campaigns)))
+  await audit(ctx, 'campaign.appointment_type', 'campaign', campaignId, { typeId })
+}

@@ -10,7 +10,7 @@ const split = (minutes: number) => {
   const u = [...UNITS].reverse().find((x) => minutes % x.m === 0 && minutes >= x.m) ?? UNITS[0]!
   return { n: minutes / u.m, unit: u.m }
 }
-const VARS = ['{{first_name}}', '{{service}}', '{{business}}', '{{business_phone}}']
+const VARS = ['{{first_name}}', '{{service}}', '{{business}}', '{{business_phone}}', '{{booking_link}}']
 
 export function FollowUpEditor({ id, initial, recommended, smsConfigured, readOnly, action }: {
   id: string; initial: FollowUpConfig; recommended: FollowUpStep[]; smsConfigured: boolean; readOnly: boolean
@@ -31,6 +31,7 @@ export function FollowUpEditor({ id, initial, recommended, smsConfigured, readOn
             <Toggle checked={cfg.enabled} onChange={(v) => setCfg({ ...cfg, enabled: v })} label="Send follow-up to new leads" />
             <Toggle checked={cfg.stopOnReply} onChange={(v) => setCfg({ ...cfg, stopOnReply: v })} label="Stop when the lead replies by text (your team takes over)" />
             <Toggle checked={cfg.skipNotQualified} onChange={(v) => setCfg({ ...cfg, skipNotQualified: v })} label="Don't follow up with leads marked Not qualified" />
+            <p className="pt-1 text-xs text-ink-3">{'{{booking_link}}'} becomes “Pick a time here: [link]” when online booking is set up for this client (Appointments → Booking settings), otherwise it asks them to call.</p>
             <p className="pt-1 text-xs text-ink-3">Always stops when an appointment is booked, the lead is won or lost, they opt out (STOP or unsubscribe), or you pause it on the lead. Texts are only sent 8am–9pm in the client&apos;s time zone, and only to leads who agreed to texts.</p>
           </div>
         </Card>

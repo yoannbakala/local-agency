@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
-  pgTable, pgEnum, uuid, text, timestamp, integer, jsonb, index, uniqueIndex, check,
+  pgTable, pgEnum, uuid, text, timestamp, integer, jsonb, index, uniqueIndex, check, boolean,
 } from 'drizzle-orm/pg-core'
 
 const id = () => uuid('id').primaryKey().defaultRandom()
@@ -111,6 +111,8 @@ export const campaigns = pgTable('campaigns', {
     .default({ criteria: [], ai: { enabled: false, instructions: '' } }),
   followUp: jsonb('follow_up').$type<FollowUpConfig>().notNull()
     .default({ enabled: false, stopOnReply: true, skipNotQualified: true, steps: [] }),
+  // Which appointment type leads from this campaign book. Null → the client's first active type.
+  appointmentTypeId: uuid('appointment_type_id'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [
@@ -214,8 +216,9 @@ export const scheduledJobs = pgTable('scheduled_jobs', {
   organizationId: orgId(),
   clientId: clientId(),
   leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
-  kind: text('kind').notNull(),
+  kind: text('kind').notNull(), // follow_up | reminder
   step: integer('step').notNull().default(0),
+  appointmentId: uuid('appointment_id'),
   runAt: timestamp('run_at', { withTimezone: true }).notNull(),
   status: jobStatus('status').notNull().default('pending'),
   attempts: integer('attempts').notNull().default(0),
@@ -233,6 +236,71 @@ export const smsOptOuts = pgTable('sms_opt_outs', {
   phoneE164: text('phone_e164').primaryKey(),
   createdAt: createdAt(),
 })
+
+// ----- Booking -----
+
+/** Weekly opening hours in the client's time zone. Keys 0-6 = Sunday-Saturday; times "HH:MM". */
+export type WeeklySchedule = Record<'0' | '1' | '2' | '3' | '4' | '5' | '6', { start: string; end: string }[]>
+
+export const staff = pgTable('staff', {
+  id: id(),
+  organizationId: orgId(),
+  clientId: clientId(),
+  name: text('name').notNull(),
+  email: text('email'),
+  phone: text('phone'),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+}, (t) => [index('staff_client_idx').on(t.clientId)])
+
+export const locationType = pgEnum('location_type', ['customer_address', 'business_address', 'phone', 'video'])
+
+export const appointmentTypes = pgTable('appointment_types', {
+  id: id(),
+  organizationId: orgId(),
+  clientId: clientId(),
+  name: text('name').notNull(),
+  description: text('description'),
+  durationMinutes: integer('duration_minutes').notNull().default(60),
+  bufferMinutes: integer('buffer_minutes').notNull().default(30),
+  slotIntervalMinutes: integer('slot_interval_minutes').notNull().default(30),
+  minNoticeHours: integer('min_notice_hours').notNull().default(2),
+  maxDaysAhead: integer('max_days_ahead').notNull().default(14),
+  locationType: locationType('location_type').notNull().default('customer_address'),
+  locationDetail: text('location_detail'),
+  schedule: jsonb('schedule').$type<WeeklySchedule>().notNull(),
+  // Staff who can take this appointment. Empty = all active staff (or one shared calendar if there are none).
+  staffIds: uuid('staff_ids').array().notNull().default(sql`'{}'::uuid[]`),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index('appointment_types_client_idx').on(t.clientId)])
+
+export const appointmentStatus = pgEnum('appointment_status', ['scheduled', 'confirmed', 'rescheduled', 'completed', 'no_show', 'cancelled'])
+
+export const appointments = pgTable('appointments', {
+  id: id(),
+  organizationId: orgId(),
+  clientId: clientId(),
+  leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
+  appointmentTypeId: uuid('appointment_type_id').references(() => appointmentTypes.id, { onDelete: 'set null' }),
+  staffId: uuid('staff_id').references(() => staff.id, { onDelete: 'set null' }),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+  status: appointmentStatus('status').notNull().default('scheduled'),
+  serviceName: text('service_name').notNull(),
+  location: text('location'),
+  notes: text('notes'),
+  bookedBy: text('booked_by').notNull(), // lead | team
+  rescheduledToId: uuid('rescheduled_to_id'),
+  cancelReason: text('cancel_reason'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index('appointments_client_start_idx').on(t.clientId, t.startsAt),
+  index('appointments_staff_start_idx').on(t.staffId, t.startsAt),
+  index('appointments_lead_idx').on(t.leadId),
+])
 
 export const auditLogs = pgTable('audit_logs', {
   id: id(),
@@ -254,6 +322,10 @@ export const rateLimits = pgTable('rate_limits', {
 export type Lead = typeof leads.$inferSelect
 export type Message = typeof messages.$inferSelect
 export type Job = typeof scheduledJobs.$inferSelect
+export type Staff = typeof staff.$inferSelect
+export type AppointmentType = typeof appointmentTypes.$inferSelect
+export type Appointment = typeof appointments.$inferSelect
+export type AppointmentStatus = (typeof appointmentStatus.enumValues)[number]
 export type Campaign = typeof campaigns.$inferSelect
 export type Client = typeof clients.$inferSelect
 export type User = typeof users.$inferSelect

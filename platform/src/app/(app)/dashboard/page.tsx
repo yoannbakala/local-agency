@@ -3,6 +3,8 @@ import Link from 'next/link'
 import { requireCtx } from '@/lib/session'
 import { overview, parseRange } from '@/lib/stats'
 import { listLeads } from '@/lib/leads'
+import { upcomingAppointments } from '@/lib/booking'
+import { formatSlot } from '@/lib/slots'
 import { FilterBar } from '@/components/filters'
 import { LeadsOverTime, HBar } from '@/components/charts'
 import { ButtonLink, Card, CardHeader, EmptyState, Kpi, PageHeader, StatusBadge, money, num, pct, timeAgo, STATUS_META } from '@/components/ui'
@@ -21,10 +23,11 @@ export default async function Dashboard({ searchParams }: { searchParams: Search
   const source = strParam(sp.source)
   const range = strParam(sp.range)
   const { from, to } = parseRange({ range })
-  const [stats, opts, recent] = await Promise.all([
+  const [stats, opts, recent, upcoming] = await Promise.all([
     overview(ctx, { clientId, campaignId, source, from, to }),
     filterOptions(ctx, clientId),
     listLeads(ctx, { clientId, campaignId, source, limit: 6 }),
+    upcomingAppointments(ctx, clientId, 5),
   ])
   const t = stats.totals
 
@@ -95,6 +98,22 @@ export default async function Dashboard({ searchParams }: { searchParams: Search
           ) : <NoData />}
         </Card>
       </div>
+
+      <Card className="mt-6">
+        <CardHeader title="Next appointments" action={<Link href="/appointments" className="text-xs font-medium text-accent-ink hover:underline">All appointments →</Link>} />
+        {upcoming.length ? (
+          <ul className="divide-y divide-line">
+            {upcoming.map(({ appt, leadName, clientName, timezone }) => (
+              <li key={appt.id}>
+                <Link href={`/leads/${appt.leadId}`} className="flex items-center gap-4 px-5 py-3 hover:bg-canvas">
+                  <div className="tabular w-48 shrink-0 text-sm font-medium">{formatSlot(appt.startsAt, timezone)}</div>
+                  <div className="min-w-0 flex-1 truncate text-sm">{leadName}<span className="text-ink-3"> · {appt.serviceName}{opts.clients.length > 1 ? ` · ${clientName}` : ''}</span></div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="px-5 py-6 text-sm text-ink-3">Nothing booked yet. Add {'{{booking_link}}'} to a follow-up step so leads can book themselves.</p>}
+      </Card>
 
       <Card className="mt-6">
         <CardHeader title="Latest leads" action={<Link href="/leads" className="text-xs font-medium text-accent-ink hover:underline">View all →</Link>} />

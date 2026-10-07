@@ -50,10 +50,20 @@ npx next build && npm run test:e2e             # full browser flow against a pro
 - **Follow-up** (campaign → Follow-up): up to 10 text/email steps with delays. Queued in `scheduled_jobs` at capture; the first due step runs right after the form response (`after()`), the rest via cron. Stops on: appointment booked / proposal / won / lost, opt-out (STOP or email unsubscribe), lead reply (configurable), lead paused, campaign or client paused, Not qualified (configurable). Texts only 8am–9pm client time and only with recorded consent; "Reply STOP to opt out." is added to the first text. Failed sends retry 3× with backoff. Concurrent runners are safe (`FOR UPDATE SKIP LOCKED`).
 - **Twilio setup:** buy a number / create a Messaging Service, complete **A2P 10DLC** registration, set the env vars above, and point the number's "A message comes in" webhook to `POST {APP_URL}/api/webhooks/twilio/sms` (signature-verified). STOP/START are recorded in `sms_opt_outs` and apply across all clients.
 
+## Appointments (M3)
+
+- **Setup** (Appointments → Booking settings, per client): team members (each has their own calendar) and appointment types — length, gap between appointments, start-time interval, minimum notice, how far ahead, location (customer's property / our location / phone / video), weekly hours in the client's time zone, and who can take them. With no team members, the client has one shared calendar.
+- **Self-booking:** every lead has a signed link `/book/<token>` — pick a day and time on their phone, add it to their calendar (.ics), reschedule or cancel. Follow-up messages get it via `{{booking_link}}` ("Pick a time here: …", or "Call us at … to pick a time" when booking isn't set up). A campaign can pin one appointment type (campaign → Settings → Booking).
+- **Team:** Appointments agenda (upcoming / next 7 days / past 30), book or move from the lead page (live availability, optional team member), mark confirmed / completed / no-show / cancelled (cancelling notifies the customer). The dashboard shows the next appointments.
+- **Rules:** bookings are serialised per client with a Postgres advisory lock and re-checked against live availability, so a slot can't be double-booked; buffers apply on both sides. Booking sets the lead to Appointment Booked and stops follow-up; completing sets Appointment Completed. Statuses: scheduled, confirmed, rescheduled, completed, no-show, cancelled.
+- **Messages:** instant confirmation (text if allowed, else email), reminders 24 h and 2 h before (quiet hours respected; skipped if the appointment changed or is under 30 min away), and change/cancel notices.
+
 ## Not yet connected (needs credentials / later milestones)
+
+- Google/Outlook calendar sync for team members (bookings are only in this app; customers get an .ics file).
 
 - Email alerts and follow-up emails use the log provider until `RESEND_API_KEY` is set; texts use the log provider until `SMS_PROVIDER=twilio`. Logged messages show as "Logged (provider not connected)" in the conversation.
 - AI summaries need `AI_PROVIDER=anthropic` + `ANTHROPIC_API_KEY`.
 - Twilio delivery-status callbacks and inbound email replies are not processed yet.
 - Invites produce a copy-paste link; automatic invite emails come with the email provider.
-- Booking, CRM/webhooks, call tracking, cost-per-lead, landing-page builder and packages arrive in M3–M5 (see plan).
+- CRM/webhooks, call tracking, cost-per-lead, landing-page builder and packages arrive in M4–M5 (see plan).

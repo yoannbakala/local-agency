@@ -6,11 +6,15 @@ import { ZodError } from 'zod'
 import { requireCtx } from '@/lib/session'
 import { AuthError } from '@/lib/tenant'
 import { addNote, createManualLead, requalify, sendManualMessage, setFollowUpPaused, updateLead, ValidationError } from '@/lib/leads'
-import { createCampaign, createClient, inviteUser, rotateCampaignKey, setUserDisabled, updateCampaign, updateClient, updateFollowUpConfig, updateQualificationConfig } from '@/lib/admin'
+import { createCampaign, createClient, inviteUser, rotateCampaignKey, setUserDisabled, updateCampaign, updateClient, updateFollowUpConfig, updateQualificationConfig, setCampaignAppointmentType } from '@/lib/admin'
 import { emailList } from '@/lib/validation'
 import { log } from '@/lib/log'
 import type { ActionResult } from '@/components/client'
-import type { LeadStatus } from '@/db/schema'
+import type { AppointmentStatus, LeadStatus } from '@/db/schema'
+import { saveAppointmentType, saveStaff, setAppointmentStatus, slotsForLead, SlotTakenError, teamBook } from '@/lib/booking'
+import { formatSlot, localDay } from '@/lib/slots'
+
+const APPOINTMENT_STATUSES: AppointmentStatus[] = ['scheduled', 'confirmed', 'completed', 'no_show', 'cancelled']
 
 /** Converts thrown domain errors into form-friendly results. */
 async function run(fn: () => Promise<ActionResult | void>): Promise<ActionResult> {
@@ -209,5 +213,71 @@ export async function sendMessageAction(_: ActionResult, fd: FormData) {
     await sendManualMessage(await requireCtx(), id, { channel, subject: s(fd, 'subject'), body: s(fd, 'body') })
     revalidatePath(`/leads/${id}`)
     return { ok: true, message: channel === 'sms' ? 'Text sent' : 'Email sent' }
+  })
+}
+
+// ----- M3: booking -----
+
+export async function setAppointmentStatusAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const status = s(fd, 'status') as AppointmentStatus
+    if (!APPOINTMENT_STATUSES.includes(status)) return { ok: false, message: 'Choose a status' }
+    await setAppointmentStatus(await requireCtx(), s(fd, 'appointmentId')!, status, s(fd, 'reason') ?? '')
+    revalidatePath('/appointments')
+    if (s(fd, 'leadId')) revalidatePath(`/leads/${s(fd, 'leadId')}`)
+    return { ok: true, message: `Appointment ${status === 'no_show' ? 'marked no-show' : status}` }
+  })
+}
+
+/** Slots for the team booking form (serialisable). */
+export async function slotsAction(leadId: string, typeId: string, excludeAppointmentId?: string) {
+  const uuid = /^[0-9a-f-]{36}$/i
+  if (!uuid.test(leadId) || !uuid.test(typeId) || (excludeAppointmentId && !uuid.test(excludeAppointmentId))) return []
+  const ctx = await requireCtx()
+  const { slots, timeZone } = await slotsForLead(ctx, leadId, typeId, excludeAppointmentId)
+  return slots.map((x) => ({ start: x.start.toISOString(), day: localDay(x.start, timeZone), label: formatSlot(x.start, timeZone), time: formatSlot(x.start, timeZone, { withDate: false }), staffIds: x.calendarIds }))
+}
+
+export async function teamBookAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const leadId = s(fd, 'leadId')!
+    const start = new Date(s(fd, 'start') ?? '')
+    if (Number.isNaN(start.getTime())) return { ok: false, issues: { start: 'Pick a time' } }
+    try {
+      await teamBook(await requireCtx(), { leadId, typeId: s(fd, 'typeId') ?? '', start, staffId: s(fd, 'staffId') || undefined, replacingId: s(fd, 'replacingId') || undefined })
+    } catch (e) {
+      if (e instanceof SlotTakenError) return { ok: false, issues: { start: e.message } }
+      throw e
+    }
+    revalidatePath(`/leads/${leadId}`)
+    revalidatePath('/appointments')
+    return { ok: true, message: s(fd, 'replacingId') ? 'Appointment rescheduled' : 'Appointment booked' }
+  })
+}
+
+export async function saveStaffAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    await saveStaff(await requireCtx(), s(fd, 'clientId')!, { name: s(fd, 'name'), email: s(fd, 'email'), phone: s(fd, 'phone'), active: s(fd, 'active') !== '0' }, s(fd, 'id') || undefined)
+    revalidatePath('/appointments/settings')
+    return { ok: true, message: 'Team member saved' }
+  })
+}
+
+export async function saveAppointmentTypeAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    let raw: unknown = null
+    try { raw = JSON.parse(s(fd, 'type') ?? 'null') } catch { /* zod reports */ }
+    await saveAppointmentType(await requireCtx(), s(fd, 'clientId')!, raw, s(fd, 'id') || undefined)
+    revalidatePath('/appointments/settings')
+    return { ok: true, message: 'Appointment type saved' }
+  })
+}
+
+export async function setCampaignAppointmentTypeAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const id = s(fd, 'id')!
+    await setCampaignAppointmentType(await requireCtx(), id, s(fd, 'appointmentTypeId') || null)
+    revalidatePath(`/campaigns/${id}`)
+    return { ok: true, message: 'Booking type saved' }
   })
 }

@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { signedToken, verifySignedToken } from './crypto'
 import { and, desc, eq, inArray, lte, sql } from 'drizzle-orm'
 import { TZDate } from '@date-fns/tz'
 import { db, schema, type DB } from '@/db'
@@ -6,6 +6,7 @@ import type { Campaign, Client, Job, Lead } from '@/db/schema'
 import { emailProvider } from './notify'
 import { classifyKeyword, smsProvider, toE164 } from './messaging'
 import { log } from './log'
+import { bookingUrl } from './links'
 
 type Tx = Parameters<Parameters<DB['transaction']>[0]>[0]
 
@@ -16,8 +17,8 @@ const QUIET_END = 8 //   …until 8am, recipient's (client's) local time
 
 export const RECOMMENDED_STEPS = [
   { delayMinutes: 0, channel: 'sms' as const, body: 'Hi {{first_name}}, thanks for reaching out to {{business}}. We received your request about {{service}} and will be in touch shortly.' },
-  { delayMinutes: 5, channel: 'sms' as const, body: 'Would you like to set up a time for us to come take a look? Reply with a day and time that works, or call us at {{business_phone}}.' },
-  { delayMinutes: 60 * 24, channel: 'email' as const, subject: 'Following up on your {{service}} request', body: 'Hi {{first_name}},\n\nJust following up on your request. We\'d be glad to help — reply to this email or call {{business_phone}} to pick a time.\n\n{{business}}' },
+  { delayMinutes: 5, channel: 'sms' as const, body: 'Want to set up a time for us to come take a look? {{booking_link}}' },
+  { delayMinutes: 60 * 24, channel: 'email' as const, subject: 'Following up on your {{service}} request', body: 'Hi {{first_name}},\n\nJust following up on your request. We\'d be glad to help. {{booking_link}}\n\n{{business}}' },
   { delayMinutes: 60 * 24 * 3, channel: 'sms' as const, body: 'Hi {{first_name}}, are you still looking for help with {{service}}? We can usually get you scheduled this week.' },
 ]
 
@@ -25,12 +26,21 @@ export function renderTemplate(tpl: string, vars: Record<string, string | null |
   return tpl.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => vars[k]?.trim() || '').replace(/[ \t]{2,}/g, ' ').trim()
 }
 
-function templateVars(lead: Lead, client: Client, campaign: Campaign | null) {
+function templateVars(lead: Lead, client: Client, campaign: Campaign | null, canBook: boolean) {
   return {
     first_name: lead.name.split(/\s+/)[0], name: lead.name,
     service: lead.serviceRequested || campaign?.service || 'your project',
     business: client.name, business_phone: client.phone,
+    // A full phrase, so messages read naturally whether or not online booking is set up.
+    booking_link: canBook ? `Pick a time here: ${bookingUrl(lead.id)}` : client.phone ? `Call us at ${client.phone} to pick a time.` : 'Reply with a day and time that works.',
   }
+}
+
+async function clientCanBook(clientId: string) {
+  const d = await db()
+  const [t] = await d.select({ id: schema.appointmentTypes.id }).from(schema.appointmentTypes)
+    .where(and(eq(schema.appointmentTypes.clientId, clientId), eq(schema.appointmentTypes.active, true))).limit(1)
+  return !!t
 }
 
 /** Moves a send time out of quiet hours into the next allowed window (in the client's time zone). */
@@ -53,12 +63,12 @@ export async function scheduleFollowUps(tx: Tx, lead: Lead, campaign: Campaign) 
   })))
 }
 
-/** Cancels pending follow-ups for a lead and records why. Idempotent. */
+/** Cancels pending follow-up steps (not appointment reminders) for a lead and records why. Idempotent. */
 export async function stopFollowUp(leadId: string, reason: string, actorUserId: string | null = null) {
   const d = await db()
   const cancelled = await d.update(schema.scheduledJobs)
     .set({ status: 'cancelled', result: reason, updatedAt: new Date() })
-    .where(and(eq(schema.scheduledJobs.leadId, leadId), eq(schema.scheduledJobs.status, 'pending')))
+    .where(and(eq(schema.scheduledJobs.leadId, leadId), eq(schema.scheduledJobs.kind, 'follow_up'), eq(schema.scheduledJobs.status, 'pending')))
     .returning({ id: schema.scheduledJobs.id, organizationId: schema.scheduledJobs.organizationId, clientId: schema.scheduledJobs.clientId })
   if (cancelled.length) {
     await d.insert(schema.leadEvents).values({
@@ -81,16 +91,8 @@ export function stopReasonForStatus(status: string) {
 export type Channel = 'sms' | 'email'
 type SendOpts = { subject?: string; jobId?: string; sentByUserId?: string; appendOptOut?: boolean }
 
-export function unsubscribeToken(leadId: string) {
-  const sig = createHmac('sha256', process.env.AUTH_SECRET ?? '').update(`unsub:${leadId}`).digest('base64url').slice(0, 22)
-  return `${leadId}.${sig}`
-}
-export function verifyUnsubscribeToken(token: string): string | null {
-  const [leadId, sig] = token.split('.')
-  if (!leadId || !sig) return null
-  const expected = unsubscribeToken(leadId).split('.')[1]!
-  return expected.length === sig.length && timingSafeEqual(Buffer.from(expected), Buffer.from(sig)) ? leadId : null
-}
+export const unsubscribeToken = (leadId: string) => signedToken('unsub', leadId)
+export const verifyUnsubscribeToken = (token: string) => verifySignedToken('unsub', token)
 
 /** Why this lead cannot receive this channel right now, or null if it can. */
 export async function channelBlocker(lead: Lead, channel: Channel): Promise<string | null> {
@@ -106,7 +108,7 @@ export async function channelBlocker(lead: Lead, channel: Channel): Promise<stri
 /** Sends and logs one message. Throws on provider failure (after logging it). */
 export async function sendToLead(lead: Lead, channel: Channel, body: string, opts: SendOpts = {}) {
   const d = await db()
-  const base = { organizationId: lead.organizationId, clientId: lead.clientId, leadId: lead.id, channel, body, subject: opts.subject ?? null, jobId: opts.jobId ?? null, sentByUserId: opts.sentByUserId ?? null, direction: 'outbound' as const }
+  const base = { organizationId: lead.organizationId, clientId: lead.clientId, leadId: lead.id, channel, body, subject: channel === 'email' ? opts.subject ?? null : null, jobId: opts.jobId ?? null, sentByUserId: opts.sentByUserId ?? null, direction: 'outbound' as const }
   try {
     let provider: string, providerId: string | null = null, from: string | null = null, to: string
     if (channel === 'sms') {
@@ -192,6 +194,7 @@ async function finish(job: Job, kind: 'done' | 'skipped' | 'failed' | 'retry' | 
 }
 
 async function processJob(job: Job, now: Date): Promise<Outcome> {
+  if (job.kind === 'reminder') return processReminderJob(job, now)
   const d = await db()
   const [row] = await d.select({ lead: schema.leads, campaign: schema.campaigns, client: schema.clients })
     .from(schema.leads)
@@ -229,7 +232,7 @@ async function processJob(job: Job, now: Date): Promise<Outcome> {
     if (allowed.getTime() !== now.getTime()) return finish(job, 'defer', 'quiet hours', allowed)
   }
 
-  const vars = templateVars(lead, client, campaign)
+  const vars = templateVars(lead, client, campaign, await clientCanBook(client.id))
   try {
     await sendToLead(lead, step!.channel, renderTemplate(step!.body, vars), {
       subject: step!.subject ? renderTemplate(step!.subject, vars) : undefined,
@@ -246,6 +249,21 @@ async function processJob(job: Job, now: Date): Promise<Outcome> {
       return finish(job, 'failed', msg)
     }
     return finish(job, 'retry', msg)
+  }
+}
+
+async function processReminderJob(job: Job, now: Date): Promise<Outcome> {
+  const d = await db()
+  const [client] = await d.select({ timezone: schema.clients.timezone }).from(schema.clients).where(eq(schema.clients.id, job.clientId))
+  const allowed = nextSendableTime(now, client?.timezone ?? 'America/Chicago')
+  if (allowed.getTime() !== now.getTime()) return finish(job, 'defer', 'quiet hours', allowed)
+  const { processReminder } = await import('./booking') // lazy: booking imports this module
+  try {
+    const r = await processReminder(job, now)
+    return finish(job, r.outcome === 'sent' ? 'done' : 'skipped', r.reason)
+  } catch (err) {
+    log.error('reminder.send_failed', err, { jobId: job.id })
+    return finish(job, job.attempts >= MAX_ATTEMPTS ? 'failed' : 'retry', err instanceof Error ? err.message : String(err))
   }
 }
 

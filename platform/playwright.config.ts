@@ -6,6 +6,7 @@ const PORT = 3199
 process.env.E2E_PASSWORD ??= randomBytes(12).toString('base64url')
 process.env.E2E_CRON_SECRET ??= randomBytes(16).toString('hex')
 process.env.E2E_TWILIO_TOKEN ??= randomBytes(16).toString('hex')
+process.env.E2E_AUTH_SECRET ??= randomBytes(32).toString('base64')
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -25,7 +26,7 @@ export default defineConfig({
     env: {
       PGLITE_DIR: './.data/e2e',
       DATABASE_URL: '',
-      AUTH_SECRET: randomBytes(32).toString('base64'),
+      AUTH_SECRET: process.env.E2E_AUTH_SECRET,
       APP_URL: `http://localhost:${PORT}`,
       EMAIL_PROVIDER: 'log',
       E2E_PASSWORD: process.env.E2E_PASSWORD,

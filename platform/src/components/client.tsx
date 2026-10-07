@@ -13,16 +13,17 @@ const FormState = createContext<ActionResult>(null)
 /** Form bound to a server action: shows toasts and exposes field errors to <FieldError>. */
 export function ActionForm({ action, children, className, resetOnSuccess, ...rest }:
   { action: Action; children: ReactNode; className?: string; resetOnSuccess?: boolean } & Omit<ComponentProps<'form'>, 'action'>) {
-  const [state, formAction] = useActionState(action, null)
+  // Toast as soon as the action returns: the form may unmount when the page re-renders (e.g. a row that
+  // disappears after its status changes), so an effect-based toast would never fire.
+  const [state, formAction] = useActionState(async (prev: ActionResult, fd: FormData) => {
+    const r = await action(prev, fd)
+    if (r?.ok && r.message) toast.success(r.message)
+    else if (r && !r.ok) toast.error(r.message ?? 'Please fix the highlighted fields')
+    return r
+  }, null)
   const ref = useRef<HTMLFormElement>(null)
   useEffect(() => {
-    if (!state) return
-    if (state.ok) {
-      if (state.message) toast.success(state.message)
-      if (resetOnSuccess) ref.current?.reset()
-    } else {
-      toast.error(state.message ?? 'Please fix the highlighted fields')
-    }
+    if (state?.ok && resetOnSuccess) ref.current?.reset()
   }, [state, resetOnSuccess])
   return (
     <FormState.Provider value={state}>
