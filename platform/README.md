@@ -58,7 +58,17 @@ npx next build && npm run test:e2e             # full browser flow against a pro
 - **Rules:** bookings are serialised per client with a Postgres advisory lock and re-checked against live availability, so a slot can't be double-booked; buffers apply on both sides. Booking sets the lead to Appointment Booked and stops follow-up; completing sets Appointment Completed. Statuses: scheduled, confirmed, rescheduled, completed, no-show, cancelled.
 - **Messages:** instant confirmation (text if allowed, else email), reminders 24 h and 2 h before (quiet hours respected; skipped if the appointment changed or is under 30 min away), and change/cancel notices.
 
+## Reporting (M4)
+
+- **Funnel:** form page visits → started the form → leads → qualified → appointment booked → completed → proposal → won, with conversion between stages. Visits and form starts come from anonymous beacons (`/api/public/track`, random per-browser id, no IP stored, bots ignored) on hosted forms and embeds; other lead sources start at the Leads stage.
+- **Spend** (campaign → Spend, agency only): amount per date range, optionally tied to a lead source (e.g. `google`). Prorated by day into any report period. Drives cost per lead / appointment / win and ROAS.
+- **Revenue:** the actual "Won amount" on the lead when recorded, otherwise the estimated job value — always labelled as an estimate.
+- **Reports page:** presets (this/last month, 30/90 days, year), client and campaign filters, totals, funnel, by-source and by-campaign tables. CSV export of leads (formula-safe, capped at 500 rows, audited).
+- **Monthly client report:** `/reports/monthly` — printable / save as PDF, month-over-month changes, "Email to client". Sent automatically on the 1st (client time zone) to each active client's alert emails, once per month (checked hourly by the cron job).
+
 ## Not yet connected (needs credentials / later milestones)
+
+- Ad platform spend import (Google/Meta Ads APIs) — spend is entered manually for now.
 
 - Google/Outlook calendar sync for team members (bookings are only in this app; customers get an .ics file).
 
@@ -66,4 +76,4 @@ npx next build && npm run test:e2e             # full browser flow against a pro
 - AI summaries need `AI_PROVIDER=anthropic` + `ANTHROPIC_API_KEY`.
 - Twilio delivery-status callbacks and inbound email replies are not processed yet.
 - Invites produce a copy-paste link; automatic invite emails come with the email provider.
-- CRM/webhooks, call tracking, cost-per-lead, landing-page builder and packages arrive in M4–M5 (see plan).
+- CRM/webhooks, call tracking, landing-page builder, packages and agency admin arrive in M5 (see plan).

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
-  pgTable, pgEnum, uuid, text, timestamp, integer, jsonb, index, uniqueIndex, check, boolean,
+  pgTable, pgEnum, uuid, text, timestamp, integer, jsonb, index, uniqueIndex, check, boolean, date,
 } from 'drizzle-orm/pg-core'
 
 const id = () => uuid('id').primaryKey().defaultRandom()
@@ -139,6 +139,8 @@ export const leads = pgTable('leads', {
   status: leadStatus('status').notNull().default('new'),
   qualificationStatus: qualificationStatus('qualification_status').notNull().default('pending'),
   estimatedValueCents: integer('estimated_value_cents'),
+  // Actual job value once won (reports prefer this over the estimate).
+  revenueCents: integer('revenue_cents'),
   assignedUserId: uuid('assigned_user_id').references(() => users.id, { onDelete: 'set null' }),
   lastContactAt: timestamp('last_contact_at', { withTimezone: true }),
   nextFollowUpAt: timestamp('next_follow_up_at', { withTimezone: true }),
@@ -302,6 +304,54 @@ export const appointments = pgTable('appointments', {
   index('appointments_lead_idx').on(t.leadId),
 ])
 
+// ----- Reporting -----
+
+// Anonymous funnel events from hosted forms / embeds. No IP or personal data — just a random visitor id.
+export const trackingEvents = pgTable('tracking_events', {
+  id: id(),
+  organizationId: orgId(),
+  clientId: clientId(),
+  campaignId: uuid('campaign_id').notNull().references(() => campaigns.id, { onDelete: 'cascade' }),
+  type: text('type').notNull(), // visit | form_start
+  visitorId: text('visitor_id').notNull(),
+  utmSource: text('utm_source'),
+  utmMedium: text('utm_medium'),
+  utmCampaign: text('utm_campaign'),
+  createdAt: createdAt(),
+}, (t) => [
+  index('tracking_campaign_idx').on(t.campaignId, t.type, t.createdAt),
+  index('tracking_client_idx').on(t.clientId, t.createdAt),
+])
+
+// Ad spend / campaign cost, entered per period. Prorated by day when a report covers part of a period.
+export const campaignSpend = pgTable('campaign_spend', {
+  id: id(),
+  organizationId: orgId(),
+  clientId: clientId(),
+  campaignId: uuid('campaign_id').notNull().references(() => campaigns.id, { onDelete: 'cascade' }),
+  periodStart: date('period_start', { mode: 'string' }).notNull(),
+  periodEnd: date('period_end', { mode: 'string' }).notNull(),
+  amountCents: integer('amount_cents').notNull(),
+  source: text('source'), // e.g. "google" to match lead source; null = whole campaign
+  note: text('note'),
+  createdByUserId: uuid('created_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+}, (t) => [
+  index('spend_campaign_idx').on(t.campaignId, t.periodStart),
+  index('spend_client_idx').on(t.clientId, t.periodStart),
+  check('spend_period_ck', sql`${t.periodEnd} >= ${t.periodStart}`),
+])
+
+// One monthly report email per client per month.
+export const reportSends = pgTable('report_sends', {
+  id: id(),
+  organizationId: orgId(),
+  clientId: clientId(),
+  month: text('month').notNull(), // YYYY-MM
+  recipients: text('recipients').array().notNull(),
+  sentAt: createdAt(),
+}, (t) => [uniqueIndex('report_sends_client_month_uq').on(t.clientId, t.month)])
+
 export const auditLogs = pgTable('audit_logs', {
   id: id(),
   organizationId: orgId(),
@@ -325,6 +375,7 @@ export type Job = typeof scheduledJobs.$inferSelect
 export type Staff = typeof staff.$inferSelect
 export type AppointmentType = typeof appointmentTypes.$inferSelect
 export type Appointment = typeof appointments.$inferSelect
+export type SpendEntry = typeof campaignSpend.$inferSelect
 export type AppointmentStatus = (typeof appointmentStatus.enumValues)[number]
 export type Campaign = typeof campaigns.$inferSelect
 export type Client = typeof clients.$inferSelect

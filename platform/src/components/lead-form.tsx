@@ -25,12 +25,38 @@ function captureAttribution(): Record<string, string> {
   return stored
 }
 
+/** Random per-browser id for counting unique visitors. No personal data. */
+function visitorId() {
+  try {
+    let id = localStorage.getItem('ax_vid')
+    if (!id) { id = crypto.randomUUID().replace(/-/g, ''); localStorage.setItem('ax_vid', id) }
+    return id
+  } catch { return crypto.randomUUID().replace(/-/g, '') }
+}
+
+function beacon(key: string, type: 'visit' | 'form_start', a: Record<string, string>) {
+  const body = JSON.stringify({ key, type, visitorId: visitorId(), utm_source: a.utm_source, utm_medium: a.utm_medium, utm_campaign: a.utm_campaign })
+  try {
+    const sent = navigator.sendBeacon?.('/api/public/track', new Blob([body], { type: 'application/json' }))
+    if (!sent) void fetch('/api/public/track', { method: 'POST', body, keepalive: true })
+  } catch { /* never block the form */ }
+}
+
 export function LeadForm({ publicKey, fields, submitLabel = 'Request my free estimate', phone }: { publicKey: string; fields: FormField[]; submitLabel?: string; phone?: string | null }) {
   const [state, setState] = useState<'idle' | 'sending' | 'done'>('idle')
   const [issues, setIssues] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const attr = useRef<Record<string, string>>({})
-  useEffect(() => { attr.current = captureAttribution() }, [])
+  const started = useRef(false)
+  useEffect(() => {
+    attr.current = captureAttribution()
+    beacon(publicKey, 'visit', attr.current)
+  }, [publicKey])
+  const onFirstInput = () => {
+    if (started.current) return
+    started.current = true
+    beacon(publicKey, 'form_start', attr.current)
+  }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -64,7 +90,7 @@ export function LeadForm({ publicKey, fields, submitLabel = 'Request my free est
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-4">
+    <form onSubmit={onSubmit} onFocus={onFirstInput} noValidate className="space-y-4">
       {fields.map((f) => {
         const id = `lf-${f.name}`
         const err = issues[f.name] ?? (f.name === 'phone' ? issues.phone : undefined)

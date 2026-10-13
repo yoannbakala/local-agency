@@ -17,6 +17,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: '/leads/pipeline', label: 'Pipeline', icon: 'columns' },
     { href: '/appointments', label: 'Appointments', icon: 'calendar' },
     { href: '/campaigns', label: 'Campaigns', icon: 'target' },
+    { href: '/reports', label: 'Reports', icon: 'report' },
     ...(agency ? [{ href: '/clients', label: 'Clients', icon: 'building' }] : []),
     ...(agency || ctx.role === 'client_admin' ? [{ href: '/team', label: 'Team', icon: 'key' }] : []),
   ] as const
@@ -37,16 +38,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   )
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[240px_1fr]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[240px_1fr] print:block">
       {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-dvh flex-col bg-side lg:flex">
+      <aside className="sticky top-0 hidden h-dvh flex-col bg-side lg:flex print:!hidden">
         <div className="px-5 py-5 [&_.text-ink-3]:text-white/45 [&_.font-semibold]:text-white"><Logo /></div>
         <nav aria-label="Main" className="flex-1 px-3"><NavLinks items={[...items]} /></nav>
         {account}
       </aside>
 
       {/* Mobile top bar */}
-      <details className="group sticky top-0 z-30 bg-side lg:hidden">
+      <details className="group sticky top-0 z-30 bg-side lg:hidden print:hidden">
         <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 [&::-webkit-details-marker]:hidden">
           <div className="[&_.text-ink-3]:text-white/45 [&_.font-semibold]:text-white"><Logo /></div>
           <span className="rounded-md px-2 py-1 text-sm text-white/80 group-open:bg-white/10">Menu</span>

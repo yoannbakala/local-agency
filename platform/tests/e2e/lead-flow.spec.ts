@@ -7,6 +7,7 @@ const OWNER = { email: 'owner@e2e.test', password: process.env.E2E_PASSWORD! }
 
 async function login(page: Page, email: string, password: string) {
   await page.goto('/login')
+  if (page.url().endsWith('/dashboard') || /\/dashboard$/.test(new URL(page.url()).pathname)) return
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
@@ -102,7 +103,7 @@ test('a client admin from another client cannot see this lead', async ({ page, b
   await page.getByRole('button', { name: 'Create invite link' }).click()
   const inviteUrl = (await page.locator('code', { hasText: '/invite/' }).textContent())!.trim()
 
-  const ctx = await browser.newContext()
+  const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } }) // a different person, not the owner's session
   const p2 = await ctx.newPage()
   await p2.goto(inviteUrl.replace(/^https?:\/\/[^/]+/, ''))
   await p2.getByLabel('New password').fill('olive-password-123')

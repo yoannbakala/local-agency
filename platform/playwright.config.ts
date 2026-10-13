@@ -15,7 +15,10 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure' },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'setup', testMatch: /auth\.setup\.ts/ },
+    { name: 'chromium', dependencies: ['setup'], use: { ...devices['Desktop Chrome'], storageState: 'test-results/.auth/owner.json' } },
+  ],
   webServer: {
     command: `npx tsx tests/e2e/seed.ts && npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/login`,

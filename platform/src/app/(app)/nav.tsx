@@ -12,6 +12,7 @@ const ICONS: Record<string, string> = {
   building: 'M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20M8 7h4M8 11h4M8 15h4',
   key: 'M15 7a4 4 0 1 1-3.87 5H8v3H5v-3H2v-3h9.13A4 4 0 0 1 15 7',
   calendar: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2',
+  report: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h2v4H8zM12 11h2v6h-2zM16 15h0',
 }
 
 export function NavLinks({ items }: { items: { href: string; label: string; icon: string; exact?: boolean }[] }) {

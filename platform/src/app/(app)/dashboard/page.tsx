@@ -4,7 +4,8 @@ import { requireCtx } from '@/lib/session'
 import { overview, parseRange } from '@/lib/stats'
 import { listLeads } from '@/lib/leads'
 import { upcomingAppointments } from '@/lib/booking'
-import { formatSlot } from '@/lib/slots'
+import { formatSlot, localDay } from '@/lib/slots'
+import { spendInRange } from '@/lib/reports'
 import { FilterBar } from '@/components/filters'
 import { LeadsOverTime, HBar } from '@/components/charts'
 import { ButtonLink, Card, CardHeader, EmptyState, Kpi, PageHeader, StatusBadge, money, num, pct, timeAgo, STATUS_META } from '@/components/ui'
@@ -23,11 +24,12 @@ export default async function Dashboard({ searchParams }: { searchParams: Search
   const source = strParam(sp.source)
   const range = strParam(sp.range)
   const { from, to } = parseRange({ range })
-  const [stats, opts, recent, upcoming] = await Promise.all([
+  const [stats, opts, recent, upcoming, spendCents] = await Promise.all([
     overview(ctx, { clientId, campaignId, source, from, to }),
     filterOptions(ctx, clientId),
     listLeads(ctx, { clientId, campaignId, source, limit: 6 }),
     upcomingAppointments(ctx, clientId, 5),
+    spendInRange(ctx, { clientId, campaignId, fromDay: localDay(from, 'America/Chicago'), toDay: localDay(to, 'America/Chicago') }),
   ])
   const t = stats.totals
 
@@ -49,7 +51,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Search
         <Kpi label="Open pipeline" value={money(t.pipelineCents)} sub="Estimated value of open leads" estimate />
         <Kpi label="Won revenue" value={money(t.wonCents)} sub="Estimated from job values" estimate />
         <Kpi label="Appointment rate" value={pct(t.booked, t.qualified)} sub="Qualified → booked" />
-        <Kpi label="Cost per lead" value="—" sub="Needs campaign spend (reporting milestone)" />
+        <Kpi label="Cost per lead" value={spendCents && t.leads ? money(Math.round(spendCents / t.leads)) : '—'} sub={spendCents ? `${money(spendCents)} spend this period` : 'Add spend on a campaign to track'} />
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">

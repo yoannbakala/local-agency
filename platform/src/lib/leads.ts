@@ -269,6 +269,13 @@ export async function updateLead(ctx: Ctx, leadId: string, raw: unknown) {
     set.serviceRequested = patch.serviceRequested
     events.push({ type: 'updated', body: 'Service updated', data: { field: 'service_requested' } })
   }
+  if (patch.revenue !== undefined) {
+    const cents = toCents(patch.revenue)
+    if (cents !== lead.revenueCents) {
+      set.revenueCents = cents
+      events.push({ type: 'updated', body: cents == null ? 'Won amount cleared' : `Won amount recorded`, data: { field: 'revenue', to: cents } })
+    }
+  }
   if (patch.qualificationStatus && patch.qualificationStatus !== lead.qualificationStatus) {
     set.qualificationStatus = patch.qualificationStatus
     events.push({ type: 'qualified', body: `Qualification set to ${patch.qualificationStatus.replace(/_/g, ' ')} by team`, data: { status: patch.qualificationStatus, decidedBy: 'team' } })

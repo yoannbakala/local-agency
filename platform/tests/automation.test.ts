@@ -9,6 +9,7 @@ import { classifyKeyword, setSmsProvider, toE164, verifyTwilioSignature } from '
 import { setAiProvider, type AiInput } from '@/lib/ai'
 import { setEmailProvider, type EmailMessage } from '@/lib/notify'
 import { DEFAULT_FORM_FIELDS } from '@/lib/validation'
+import { TZDate } from '@date-fns/tz'
 import { seedWorld, validLead } from './helpers'
 
 let w: Awaited<ReturnType<typeof seedWorld>>
@@ -17,8 +18,11 @@ const emails: EmailMessage[] = []
 let smsFails = 0
 let aiCalls: AiInput[] = []
 
-// 10:00 in Chicago on a fixed day — inside SMS sending hours.
-const T0 = new Date('2026-10-06T15:00:00Z')
+// 10:00 Chicago, at least two days from now (so every job time is in the future) — inside SMS sending hours.
+const T0 = (() => {
+  const d = new TZDate(Date.now() + 2 * 86_400_000, 'America/Chicago')
+  return new Date(new TZDate(d.getFullYear(), d.getMonth(), d.getDate(), 10, 0, 0, 'America/Chicago').getTime())
+})()
 const min = (n: number) => new Date(T0.getTime() + n * 60_000)
 
 beforeAll(async () => {
@@ -174,13 +178,14 @@ describe('follow-up', () => {
 
   it('defers texts in quiet hours without using up an attempt', async () => {
     const leadId = await newLead()
-    const night = new Date('2026-10-07T04:00:00Z') // 23:00 Chicago
+    const at = (dayOffset: number, h: number) => { const d = new TZDate(T0, 'America/Chicago'); return new Date(new TZDate(d.getFullYear(), d.getMonth(), d.getDate() + dayOffset, h, 0, 0, 'America/Chicago').getTime()) }
+    const night = at(0, 23)
     const d = await db()
     await d.update(schema.scheduledJobs).set({ runAt: night }).where(and(eq(schema.scheduledJobs.leadId, leadId), eq(schema.scheduledJobs.step, 0)))
     expect(await runDueJobs({ leadId, now: night })).toMatchObject({ deferred: 2, sent: 0 }) // both texts were due by 11pm
     const [j] = await jobsOf(leadId)
     expect(j).toMatchObject({ status: 'pending', attempts: 0 })
-    expect(j!.runAt.toISOString()).toBe('2026-10-07T13:00:00.000Z')
+    expect(j!.runAt.getTime()).toBe(at(1, 8).getTime()) // next day 08:00
     expect(texts).toHaveLength(0)
   })
 
@@ -242,7 +247,7 @@ describe('follow-up', () => {
       ;[j] = await jobsOf(leadId)
     }
     expect(j).toMatchObject({ status: 'failed', attempts: 3 })
-    expect((await messagesOf(leadId)).filter((m) => m.status === 'failed')).toHaveLength(3)
+    expect((await messagesOf(leadId)).filter((m) => m.status === 'failed' && m.jobId === j!.id)).toHaveLength(3)
   })
 
   it('never double-sends when two runners overlap', async () => {

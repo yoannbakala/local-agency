@@ -34,6 +34,10 @@ ${inputs}
   keys.forEach(function (k) { if (p.get(k)) a[k] = p.get(k) });
   if (!a.landing_page_url) { a.landing_page_url = location.href; a.referrer = document.referrer || undefined }
   try { sessionStorage.setItem('ax_attr', JSON.stringify(a)) } catch (e) {}
+  var vid; try { vid = localStorage.getItem('ax_vid') || Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('ax_vid', vid) } catch (e) { vid = Math.random().toString(36).slice(2) + 'x0000' }
+  function beacon(type) { try { navigator.sendBeacon('${appUrl}/api/public/track', new Blob([JSON.stringify({ key: '${publicKey}', type: type, visitorId: vid, utm_source: a.utm_source, utm_medium: a.utm_medium, utm_campaign: a.utm_campaign })], { type: 'text/plain' })) } catch (e) {} }
+  beacon('visit');
+  f.addEventListener('focusin', function once() { beacon('form_start'); f.removeEventListener('focusin', once) });
   f.addEventListener('submit', function (e) {
     e.preventDefault();
     var s = f.querySelector('[data-ax-status]'), b = f.querySelector('button'), d = new FormData(f);

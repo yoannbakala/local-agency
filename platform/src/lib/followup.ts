@@ -168,7 +168,7 @@ export async function runDueJobs(opts: { leadId?: string; limit?: number; now?: 
   for (const job of jobs) {
     const outcome = await processJob(job, now).catch((err) => {
       log.error('jobs.unexpected', err, { jobId: job.id })
-      return finish(job, job.attempts >= MAX_ATTEMPTS ? 'failed' : 'retry', String(err))
+      return finish(job, job.attempts >= MAX_ATTEMPTS ? 'failed' : 'retry', String(err), backoff(job, now))
     })
     tally[outcome]++
   }
@@ -182,10 +182,13 @@ function rowsOf(res: unknown): Record<string, unknown>[] {
 
 type Outcome = 'sent' | 'skipped' | 'failed' | 'deferred'
 
+/** Retry 5, then 10 minutes after the runner's clock. */
+const backoff = (job: Job, now: Date) => new Date(now.getTime() + job.attempts * 5 * 60_000)
+
 async function finish(job: Job, kind: 'done' | 'skipped' | 'failed' | 'retry' | 'defer', result: string, runAt?: Date): Promise<Outcome> {
   const d = await db()
   const set =
-    kind === 'retry' ? { status: 'pending' as const, runAt: new Date(Date.now() + job.attempts * 5 * 60_000) }
+    kind === 'retry' ? { status: 'pending' as const, runAt: runAt ?? new Date(Date.now() + job.attempts * 5 * 60_000) }
       : kind === 'defer' ? { status: 'pending' as const, runAt: runAt!, attempts: job.attempts - 1 }
         : { status: kind }
   await d.update(schema.scheduledJobs).set({ ...set, lockedAt: null, result: result.slice(0, 500), updatedAt: new Date() })
@@ -248,7 +251,7 @@ async function processJob(job: Job, now: Date): Promise<Outcome> {
       await logEvent(lead, `Follow-up step ${job.step + 1} failed after ${MAX_ATTEMPTS} attempts`, { step: job.step, error: msg })
       return finish(job, 'failed', msg)
     }
-    return finish(job, 'retry', msg)
+    return finish(job, 'retry', msg, backoff(job, now))
   }
 }
 
@@ -263,7 +266,7 @@ async function processReminderJob(job: Job, now: Date): Promise<Outcome> {
     return finish(job, r.outcome === 'sent' ? 'done' : 'skipped', r.reason)
   } catch (err) {
     log.error('reminder.send_failed', err, { jobId: job.id })
-    return finish(job, job.attempts >= MAX_ATTEMPTS ? 'failed' : 'retry', err instanceof Error ? err.message : String(err))
+    return finish(job, job.attempts >= MAX_ATTEMPTS ? 'failed' : 'retry', err instanceof Error ? err.message : String(err), backoff(job, now))
   }
 }
 

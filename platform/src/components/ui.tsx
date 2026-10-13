@@ -117,7 +117,7 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function Kpi({ label, value, sub, estimate }: { label: string; value: ReactNode; sub?: ReactNode; estimate?: boolean }) {
   return (
-    <Card className="p-5">
+    <Card className="p-5" data-kpi={label}>
       <div className="flex items-center gap-2 text-xs font-medium text-ink-3">
         {label}
         {estimate && <Badge tone="warn" className="!px-1.5 !py-0 text-[10px] uppercase tracking-wide">Est.</Badge>}

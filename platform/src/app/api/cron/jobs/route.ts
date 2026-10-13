@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { timingSafeEqual } from 'node:crypto'
 import { runDueJobs } from '@/lib/followup'
+import { sendDueMonthlyReports } from '@/lib/reports'
 import { log } from '@/lib/log'
 
 // Vercel Cron calls this every minute with `Authorization: Bearer $CRON_SECRET`.
@@ -19,7 +20,10 @@ export async function GET(req: NextRequest) {
   try {
     const result = await runDueJobs({ limit: 100 })
     if (result.processed) log.info('cron.jobs', result)
-    return NextResponse.json({ ok: true, ...result })
+    // Monthly client reports: checked once an hour (sending is idempotent per client and month).
+    const reports = new Date().getUTCMinutes() === 0 ? await sendDueMonthlyReports() : 0
+    if (reports) log.info('cron.monthly_reports', { sent: reports })
+    return NextResponse.json({ ok: true, ...result, reports })
   } catch (err) {
     log.error('cron.jobs_failed', err)
     return NextResponse.json({ ok: false }, { status: 500 })

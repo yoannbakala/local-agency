@@ -140,6 +140,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               <Field label="Estimated project value ($)" htmlFor="estimatedValue" hint="An estimate — shown as Est. in reports.">
                 <Input id="estimatedValue" name="estimatedValue" type="number" min={0} step={1} inputMode="numeric" defaultValue={lead.estimatedValueCents != null ? Math.round(lead.estimatedValueCents / 100) : ''} />
               </Field>
+              <Field label="Won amount ($)" htmlFor="revenue" hint="The actual job value once won. Reports use this instead of the estimate.">
+                <Input id="revenue" name="revenue" type="number" min={0} step={1} inputMode="numeric" defaultValue={lead.revenueCents != null ? Math.round(lead.revenueCents / 100) : ''} />
+              </Field>
               <Field label="Next follow-up" htmlFor="nextFollowUpAt">
                 <Input id="nextFollowUpAt" name="nextFollowUpAt" type="date" defaultValue={lead.nextFollowUpAt?.toISOString().slice(0, 10) ?? ''} />
               </Field>

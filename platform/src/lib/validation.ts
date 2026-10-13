@@ -66,6 +66,7 @@ export const leadUpdateSchema = z.object({
   nextFollowUpAt: z.coerce.date().nullable().optional(),
   serviceRequested: optStr(200),
   qualificationStatus: z.enum(['qualified', 'potentially_qualified', 'not_qualified']).optional(),
+  revenue: z.coerce.number().min(0).max(100_000_000).nullable().optional(),
 })
 
 export const noteSchema = z.object({ body: str(5000).min(1, 'Note cannot be empty') })
@@ -149,6 +150,25 @@ export const staffSchema = z.object({
   email: email.optional().or(z.literal('').transform(() => undefined)),
   phone: optStr(40),
   active: z.boolean().default(true),
+})
+
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date').refine((d) => !Number.isNaN(Date.parse(d)), 'Use a real date')
+
+export const spendSchema = z.object({
+  periodStart: isoDay,
+  periodEnd: isoDay,
+  amount: z.coerce.number().min(0, 'Amount can’t be negative').max(10_000_000),
+  source: optStr(60),
+  note: optStr(300),
+}).refine((s) => s.periodEnd >= s.periodStart, { message: 'End date must be on or after the start date', path: ['periodEnd'] })
+
+export const trackSchema = z.object({
+  key: z.string().trim().min(8).max(64),
+  type: z.enum(['visit', 'form_start']),
+  visitorId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+  utm_source: optStr(200),
+  utm_medium: optStr(200),
+  utm_campaign: optStr(200),
 })
 
 export const userInviteSchema = z.object({

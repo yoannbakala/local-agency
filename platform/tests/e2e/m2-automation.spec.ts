@@ -8,6 +8,7 @@ const BASE = 'http://localhost:3199'
 
 async function login(page: Page) {
   await page.goto('/login')
+  if (page.url().endsWith('/dashboard') || /\/dashboard$/.test(new URL(page.url()).pathname)) return
   await page.getByLabel('Email').fill(OWNER.email)
   await page.getByLabel('Password').fill(OWNER.password)
   await page.getByRole('button', { name: 'Sign in' }).click()

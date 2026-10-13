@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect, unstable_rethrow } from 'next/navigation'
 import { ZodError } from 'zod'
 import { requireCtx } from '@/lib/session'
-import { AuthError } from '@/lib/tenant'
+import { AuthError, requireAgency } from '@/lib/tenant'
 import { addNote, createManualLead, requalify, sendManualMessage, setFollowUpPaused, updateLead, ValidationError } from '@/lib/leads'
 import { createCampaign, createClient, inviteUser, rotateCampaignKey, setUserDisabled, updateCampaign, updateClient, updateFollowUpConfig, updateQualificationConfig, setCampaignAppointmentType } from '@/lib/admin'
 import { emailList } from '@/lib/validation'
@@ -13,6 +13,7 @@ import type { ActionResult } from '@/components/client'
 import type { AppointmentStatus, LeadStatus } from '@/db/schema'
 import { saveAppointmentType, saveStaff, setAppointmentStatus, slotsForLead, SlotTakenError, teamBook } from '@/lib/booking'
 import { formatSlot, localDay } from '@/lib/slots'
+import { addSpend, deleteSpend, sendMonthlyReport } from '@/lib/reports'
 
 const APPOINTMENT_STATUSES: AppointmentStatus[] = ['scheduled', 'confirmed', 'completed', 'no_show', 'cancelled']
 
@@ -122,6 +123,7 @@ export async function updateLeadAction(_: ActionResult, fd: FormData) {
     if (fd.has('assignedUserId')) patch.assignedUserId = s(fd, 'assignedUserId') || null
     if (fd.has('estimatedValue')) patch.estimatedValue = s(fd, 'estimatedValue') || null
     if (fd.has('nextFollowUpAt')) patch.nextFollowUpAt = s(fd, 'nextFollowUpAt') || null
+    if (fd.has('revenue')) patch.revenue = s(fd, 'revenue') || null
     await updateLead(await requireCtx(), id, patch)
     revalidatePath(`/leads/${id}`)
     return { ok: true, message: 'Lead updated' }
@@ -279,5 +281,35 @@ export async function setCampaignAppointmentTypeAction(_: ActionResult, fd: Form
     await setCampaignAppointmentType(await requireCtx(), id, s(fd, 'appointmentTypeId') || null)
     revalidatePath(`/campaigns/${id}`)
     return { ok: true, message: 'Booking type saved' }
+  })
+}
+
+// ----- M4: reporting -----
+
+export async function addSpendAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const id = s(fd, 'campaignId')!
+    await addSpend(await requireCtx(), id, { periodStart: s(fd, 'periodStart'), periodEnd: s(fd, 'periodEnd'), amount: s(fd, 'amount'), source: s(fd, 'source'), note: s(fd, 'note') })
+    revalidatePath(`/campaigns/${id}/spend`)
+    return { ok: true, message: 'Spend added' }
+  })
+}
+
+export async function deleteSpendAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    await deleteSpend(await requireCtx(), s(fd, 'spendId')!)
+    revalidatePath(`/campaigns/${s(fd, 'campaignId')}/spend`)
+    return { ok: true, message: 'Spend entry removed' }
+  })
+}
+
+export async function emailReportAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const ctx = await requireCtx()
+    requireAgency(ctx)
+    const month = s(fd, 'month') ?? ''
+    if (!/^\d{4}-\d{2}$/.test(month)) return { ok: false, message: 'Choose a month' }
+    const r = await sendMonthlyReport(ctx.orgId, s(fd, 'clientId')!, month, ctx)
+    return r.sent ? { ok: true, message: 'Report emailed to the client' } : { ok: false, message: 'Add new-lead alert emails to this client first — the report goes to the same people.' }
   })
 }
