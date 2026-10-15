@@ -204,3 +204,72 @@ export const US_TIMEZONES = [
   'America/New_York', 'America/Chicago', 'America/Denver', 'America/Phoenix', 'America/Los_Angeles',
   'America/Anchorage', 'Pacific/Honolulu',
 ]
+
+// ----- M5 -----
+
+const featureFlags = z.object({
+  qualification: z.boolean(), followUp: z.boolean(), booking: z.boolean(), crm: z.boolean(),
+  callTracking: z.boolean(), landingPages: z.boolean(), advancedReporting: z.boolean(),
+}).partial()
+
+export const packageSchema = z.object({
+  name: str(60).min(1, 'Name is required'),
+  description: optStr(300),
+  price: z.coerce.number().min(0).max(1_000_000).nullable().optional(),
+  setupFee: z.coerce.number().min(0).max(1_000_000).nullable().optional(),
+  billingInterval: z.enum(['month', 'year', 'one_time']),
+  features: featureFlags,
+  active: z.boolean().default(true),
+})
+
+export const subscriptionSchema = z.object({
+  packageId: z.string().uuid('Choose a package'),
+  status: z.enum(['trialing', 'active', 'past_due', 'canceled']),
+  startedAt: isoDay,
+  renewsAt: isoDay.optional().or(z.literal('').transform(() => undefined)),
+  note: optStr(300),
+})
+
+export const WEBHOOK_EVENTS = ['lead.created', 'lead.updated', 'lead.status_changed', 'note.added', 'appointment.created', 'appointment.updated', 'call.completed'] as const
+
+export const webhookIntegrationSchema = z.object({
+  name: str(80).min(1, 'Name is required'),
+  url: z.string().trim().url('Enter a full https:// URL').max(2000),
+  events: z.array(z.enum(WEBHOOK_EVENTS)).min(1, 'Pick at least one event'),
+})
+
+export const trackingNumberSchema = z.object({
+  phone: str(40).min(7, 'Enter the tracking number'),
+  forwardTo: str(40).min(7, 'Enter the number calls should ring'),
+  label: optStr(80),
+  campaignId: z.string().uuid().optional().or(z.literal('').transform(() => undefined)),
+})
+
+export const callUpdateSchema = z.object({
+  outcome: optStr(80),
+  qualified: z.enum(['yes', 'no', '']).optional().transform((v) => (v === 'yes' ? true : v === 'no' ? false : null)),
+  appointmentGenerated: z.boolean().optional(),
+})
+
+const shortText = (n: number) => z.string().trim().max(n).default('')
+export const landingContentSchema = z.object({
+  headline: str(120).min(1, 'Add a headline'),
+  subheadline: shortText(300),
+  heroImageUrl: z.string().trim().max(1000).refine((u) => !u || /^https:\/\//.test(u), 'Image URL must start with https://').default(''),
+  ctaText: str(40).min(1).default('Get my free estimate'),
+  showPhone: z.boolean().default(true),
+  trustBadges: z.array(str(60)).max(8).default([]),
+  services: z.array(z.object({ title: str(80).min(1), text: shortText(400) })).max(12).default([]),
+  reviews: z.array(z.object({ name: str(60).min(1), text: str(600).min(1), rating: z.coerce.number().int().min(1).max(5) })).max(12).default([]),
+  faq: z.array(z.object({ q: str(200).min(1), a: str(1200).min(1) })).max(15).default([]),
+  serviceArea: shortText(400),
+  sections: z.array(z.object({ heading: str(120).min(1), body: str(3000).min(1) })).max(8).default([]),
+  accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour like #b8892b').default('#b8892b'),
+})
+
+export const landingPageSchema = z.object({
+  slug: z.string().trim().toLowerCase().regex(/^[a-z0-9](?:[a-z0-9-]{1,58}[a-z0-9])$/, 'Use 3–60 lowercase letters, numbers and dashes'),
+  metaTitle: optStr(70),
+  metaDescription: optStr(170),
+  content: landingContentSchema,
+})

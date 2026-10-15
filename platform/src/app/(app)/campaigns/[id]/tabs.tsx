@@ -10,6 +10,7 @@ export function CampaignTabs({ id, qualificationOn, followUpOn }: { id: string; 
     { href: `/campaigns/${id}`, label: 'Settings & form' },
     { href: `/campaigns/${id}/qualification`, label: 'Qualification', on: qualificationOn },
     { href: `/campaigns/${id}/follow-up`, label: 'Follow-up', on: followUpOn },
+    { href: `/campaigns/${id}/landing`, label: 'Landing page' },
     { href: `/campaigns/${id}/spend`, label: 'Spend' },
   ]
   return (

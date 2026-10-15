@@ -3,6 +3,8 @@ import { TZDate } from '@date-fns/tz'
 import { requireCtx } from '@/lib/session'
 import { buildReport, addDays, monthRange, previousMonth, type DayRange } from '@/lib/reports'
 import { listClients } from '@/lib/admin'
+import { hasFeature } from '@/lib/packages'
+import { isAgency } from '@/lib/tenant'
 import { AutoSubmit } from '@/components/client'
 import { Badge, ButtonLink, Card, CardHeader, Kpi, PageHeader, Select, money, num } from '@/components/ui'
 import { filterOptions, uuidParam, type SearchParams } from '../options'
@@ -39,6 +41,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
   const range = resolveRange(preset, tz)
   const [r, opts] = await Promise.all([buildReport(ctx, { clientId, campaignId, range }), filterOptions(ctx, clientId)])
   const t = r.totals
+  // Client logins see spend/ROAS/attribution only if their package includes advanced reporting.
+  const advanced = isAgency(ctx) || (await hasFeature(ctx.clientId!, 'advancedReporting'))
   const revenue = t.revenueActualCents + t.revenueEstimatedCents
   const maxStage = Math.max(1, ...r.stages.map((s) => s.value))
   const monthlyClient = clientId ?? ctx.clientId ?? (clients.length === 1 ? clients[0]!.client.id : undefined)
@@ -77,10 +81,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
         <Kpi label="Won" value={num(t.won)} sub={`${pctText(t.leads ? t.won / t.leads : null)} of leads`} />
         <Kpi label="Revenue" value={money(revenue)} estimate={t.revenueEstimatedCents > 0}
           sub={t.revenueEstimatedCents ? `${money(t.revenueActualCents)} actual + ${money(t.revenueEstimatedCents)} estimated` : 'From recorded won amounts'} />
+        {advanced && <>
         <Kpi label="Spend" value={t.spendCents ? money(t.spendCents) : '—'} sub={t.spendCents ? 'Prorated to this period' : 'Add on each campaign’s Spend tab'} />
         <Kpi label="Cost per lead" value={t.costPerLeadCents ? money(t.costPerLeadCents) : '—'} />
         <Kpi label="Cost per appointment" value={t.costPerAppointmentCents ? money(t.costPerAppointmentCents) : '—'} />
         <Kpi label="Return on ad spend" value={t.roas != null ? `${t.roas.toFixed(1)}×` : '—'} estimate={t.roas != null && t.revenueEstimatedCents > 0} sub="Revenue ÷ spend" />
+        </>}
       </div>
 
       <Card className="mt-6">
@@ -102,9 +108,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
         </p>
       </Card>
 
+      {advanced ? <>
       <BreakdownTable title="By source" description="UTM source, or the campaign's default source" rows={r.bySource.map((s) => ({ key: s.source, name: s.source, ...s }))}
         footnote={r.unattributedSpendCents ? `${money(r.unattributedSpendCents)} of spend isn't tied to a source, so it's included in campaign totals but not here.` : undefined} />
       <BreakdownTable title="By campaign" rows={r.byCampaign.map((c) => ({ key: c.campaignId ?? 'none', ...c }))} />
+      </> : <p className="mt-6 text-sm text-ink-3">Cost, return on ad spend and source attribution are part of advanced reporting. Ask your account manager to add it.</p>}
       {t.wonWithoutAmount > 0 && <p className="mt-4 text-xs text-ink-3"><Badge tone="warn" className="mr-1">Est.</Badge>{t.wonWithoutAmount} won {t.wonWithoutAmount === 1 ? 'lead has' : 'leads have'} no recorded amount, so the estimated job value is used. Record the actual amount on the lead for exact revenue.</p>}
     </>
   )

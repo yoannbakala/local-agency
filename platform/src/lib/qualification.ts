@@ -3,6 +3,7 @@ import { db, schema } from '@/db'
 import type { Lead, QualificationConfig, QualificationResult } from '@/db/schema'
 import { aiProvider } from './ai'
 import { log } from './log'
+import { hasFeature } from './packages'
 
 /** The facts a lead actually contains, keyed by form field name. Nothing derived. */
 export function suppliedValues(lead: Pick<Lead, 'name' | 'email' | 'phone' | 'zip' | 'address' | 'serviceRequested' | 'message' | 'fields'>) {
@@ -52,6 +53,7 @@ export async function qualifyLead(leadId: string, actorUserId: string | null = n
     .where(eq(schema.leads.id, leadId))
   if (!row) return null
   const { lead, campaign, client } = row
+  if (!(await hasFeature(lead.clientId, 'qualification'))) return null
   const config: QualificationConfig = campaign?.qualification ?? { criteria: [], ai: { enabled: false, instructions: '' } }
   const ai = config.ai.enabled ? aiProvider() : null
   if (!config.criteria.length && !ai) return null // nothing configured: leave as pending

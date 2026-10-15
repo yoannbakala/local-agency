@@ -10,6 +10,8 @@ import { audit } from './audit'
 import { toE164 } from './messaging'
 import { scheduleFollowUps, stopFollowUp, stopReasonForStatus, runDueJobs, sendToLead, channelBlocker } from './followup'
 import { qualifyLead } from './qualification'
+import { clientFeatures } from './packages'
+import { emit, leadPayload, runDeliveries } from './integrations'
 
 export class ValidationError extends Error {
   constructor(public issues: Record<string, string>) {
@@ -78,6 +80,7 @@ export async function captureLead(raw: unknown, meta: CaptureMeta = {}): Promise
   if (dupe) return { ok: true, leadId: dupe.id, duplicate: true }
 
   const a = input.attribution
+  const features = await clientFeatures(campaign.clientId) // read before the transaction (one connection in dev)
   const lead = await d.transaction(async (tx) => {
     const [row] = await tx.insert(schema.leads).values({
       organizationId: campaign.organizationId,
@@ -105,11 +108,12 @@ export async function captureLead(raw: unknown, meta: CaptureMeta = {}): Promise
       type: 'created', body: `Lead captured via ${campaign.name}`,
       data: { channel: 'form', campaignStatus: campaign.status, userAgent: meta.userAgent?.slice(0, 300) ?? null },
     })
-    await scheduleFollowUps(tx, row!, campaign)
+    if (features.followUp) await scheduleFollowUps(tx, row!, campaign)
     return row!
   })
 
   await notifyNewLead(lead, campaign.name, campaign.notifyEmails)
+  await emit(lead.clientId, 'lead.created', { lead: leadPayload(lead) })
   return { ok: true, leadId: lead.id, duplicate: false }
 }
 
@@ -292,6 +296,8 @@ export async function updateLead(ctx: Ctx, leadId: string, raw: unknown) {
   })
   const stop = set.status ? stopReasonForStatus(set.status) : null
   if (stop) await stopFollowUp(leadId, stop, ctx.userId)
+  await emit(lead.clientId, 'lead.updated', { lead: leadPayload(updated), changes: events.map((e) => e.data) })
+  if (set.status) await emit(lead.clientId, 'lead.status_changed', { lead: leadPayload(updated), from: lead.status, to: set.status })
   return updated
 }
 
@@ -341,6 +347,7 @@ export async function sendManualMessage(ctx: Ctx, leadId: string, raw: unknown) 
 export async function afterCapture(leadId: string) {
   try { await qualifyLead(leadId) } catch (err) { log.error('after_capture.qualify_failed', err, { leadId }) }
   try { await runDueJobs({ leadId }) } catch (err) { log.error('after_capture.jobs_failed', err, { leadId }) }
+  try { await runDeliveries({ limit: 20 }) } catch (err) { log.error('after_capture.deliveries_failed', err, { leadId }) }
 }
 
 export async function addNote(ctx: Ctx, leadId: string, raw: unknown) {
@@ -350,6 +357,7 @@ export async function addNote(ctx: Ctx, leadId: string, raw: unknown) {
   await d.insert(schema.leadEvents).values({
     organizationId: lead.organizationId, clientId: lead.clientId, leadId, actorUserId: ctx.userId, type: 'note', body,
   })
+  await emit(lead.clientId, 'note.added', { lead: leadPayload(lead), note: body })
 }
 
 export async function createManualLead(ctx: Ctx, raw: unknown) {
@@ -378,5 +386,6 @@ export async function createManualLead(ctx: Ctx, raw: unknown) {
     return row!
   })
   await audit(ctx, 'lead.create_manual', 'lead', lead.id)
+  await emit(lead.clientId, 'lead.created', { lead: leadPayload(lead) })
   return lead
 }

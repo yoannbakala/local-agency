@@ -352,6 +352,154 @@ export const reportSends = pgTable('report_sends', {
   sentAt: createdAt(),
 }, (t) => [uniqueIndex('report_sends_client_month_uq').on(t.clientId, t.month)])
 
+// ----- Packages & subscriptions -----
+
+export const FEATURES = ['qualification', 'followUp', 'booking', 'crm', 'callTracking', 'landingPages', 'advancedReporting'] as const
+export type Feature = (typeof FEATURES)[number]
+export type FeatureSet = Record<Feature, boolean>
+
+export const packages = pgTable('packages', {
+  id: id(),
+  organizationId: orgId(),
+  name: text('name').notNull(),
+  description: text('description'),
+  // Prices are set by the agency; null until decided.
+  priceCents: integer('price_cents'),
+  setupFeeCents: integer('setup_fee_cents'),
+  billingInterval: text('billing_interval').notNull().default('month'), // month | year | one_time
+  features: jsonb('features').$type<FeatureSet>().notNull(),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index('packages_org_idx').on(t.organizationId)])
+
+export const subscriptionStatus = pgEnum('subscription_status', ['trialing', 'active', 'past_due', 'canceled'])
+
+export const subscriptions = pgTable('subscriptions', {
+  id: id(),
+  organizationId: orgId(),
+  clientId: clientId(),
+  packageId: uuid('package_id').notNull().references(() => packages.id, { onDelete: 'restrict' }),
+  status: subscriptionStatus('status').notNull().default('active'),
+  startedAt: date('started_at', { mode: 'string' }).notNull(),
+  renewsAt: date('renews_at', { mode: 'string' }),
+  note: text('note'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [uniqueIndex('subscriptions_client_uq').on(t.clientId)])
+
+// ----- Integrations (CRM / webhooks) -----
+
+export const integrations = pgTable('integrations', {
+  id: id(),
+  organizationId: orgId(),
+  clientId: clientId(),
+  kind: text('kind').notNull(), // webhook (Zapier/Make/GoHighLevel/any) | hubspot | … (provider registry)
+  name: text('name').notNull(),
+  // Non-secret settings (e.g. destination URL). Secrets live encrypted in secretEnc.
+  config: jsonb('config').$type<Record<string, string>>().notNull().default({}),
+  secretEnc: text('secret_enc'),
+  events: text('events').array().notNull(),
+  active: boolean('active').notNull().default(true),
+  lastDeliveredAt: timestamp('last_delivered_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index('integrations_client_idx').on(t.clientId)])
+
+export const webhookDeliveries = pgTable('webhook_deliveries', {
+  id: id(),
+  organizationId: orgId(),
+  clientId: clientId(),
+  integrationId: uuid('integration_id').notNull().references(() => integrations.id, { onDelete: 'cascade' }),
+  event: text('event').notNull(),
+  payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+  status: text('status').notNull().default('pending'), // pending | running | sent | failed
+  attempts: integer('attempts').notNull().default(0),
+  nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+  responseStatus: integer('response_status'),
+  error: text('error'),
+  deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [
+  index('deliveries_due_idx').on(t.status, t.nextAttemptAt),
+  index('deliveries_integration_idx').on(t.integrationId, t.createdAt),
+])
+
+// ----- Call tracking -----
+
+export const trackingNumbers = pgTable('tracking_numbers', {
+  id: id(),
+  organizationId: orgId(),
+  clientId: clientId(),
+  campaignId: uuid('campaign_id').references(() => campaigns.id, { onDelete: 'set null' }),
+  phoneE164: text('phone_e164').notNull(),
+  forwardToE164: text('forward_to_e164').notNull(),
+  label: text('label'),
+  provider: text('provider').notNull().default('twilio'),
+  active: boolean('active').notNull().default(true),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('tracking_numbers_phone_uq').on(t.phoneE164)])
+
+export const calls = pgTable('calls', {
+  id: id(),
+  organizationId: orgId(),
+  clientId: clientId(),
+  campaignId: uuid('campaign_id').references(() => campaigns.id, { onDelete: 'set null' }),
+  trackingNumberId: uuid('tracking_number_id').references(() => trackingNumbers.id, { onDelete: 'set null' }),
+  leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'set null' }),
+  providerCallId: text('provider_call_id').notNull(),
+  callerE164: text('caller_e164'),
+  callerName: text('caller_name'),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
+  durationSeconds: integer('duration_seconds'),
+  status: text('status').notNull(), // ringing | completed | no-answer | busy | failed | canceled
+  outcome: text('outcome'), // set by the team
+  qualified: boolean('qualified'),
+  appointmentGenerated: boolean('appointment_generated').notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  uniqueIndex('calls_provider_id_uq').on(t.providerCallId),
+  index('calls_client_started_idx').on(t.clientId, t.startedAt),
+  index('calls_campaign_idx').on(t.campaignId),
+])
+
+// ----- Landing pages -----
+
+export type LandingContent = {
+  headline: string
+  subheadline: string
+  heroImageUrl: string
+  ctaText: string
+  showPhone: boolean
+  trustBadges: string[]
+  services: { title: string; text: string }[]
+  reviews: { name: string; text: string; rating: number }[]
+  faq: { q: string; a: string }[]
+  serviceArea: string
+  sections: { heading: string; body: string }[]
+  accent: string
+}
+
+export const landingPages = pgTable('landing_pages', {
+  id: id(),
+  organizationId: orgId(),
+  clientId: clientId(),
+  campaignId: uuid('campaign_id').notNull().references(() => campaigns.id, { onDelete: 'cascade' }),
+  slug: text('slug').notNull(),
+  status: text('status').notNull().default('draft'), // draft | published
+  content: jsonb('content').$type<LandingContent>().notNull(),
+  metaTitle: text('meta_title'),
+  metaDescription: text('meta_description'),
+  publishedAt: timestamp('published_at', { withTimezone: true }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  uniqueIndex('landing_pages_slug_uq').on(t.slug),
+  uniqueIndex('landing_pages_campaign_uq').on(t.campaignId),
+])
+
 export const auditLogs = pgTable('audit_logs', {
   id: id(),
   organizationId: orgId(),
@@ -375,6 +523,13 @@ export type Job = typeof scheduledJobs.$inferSelect
 export type Staff = typeof staff.$inferSelect
 export type AppointmentType = typeof appointmentTypes.$inferSelect
 export type Appointment = typeof appointments.$inferSelect
+export type Package = typeof packages.$inferSelect
+export type Subscription = typeof subscriptions.$inferSelect
+export type Integration = typeof integrations.$inferSelect
+export type Delivery = typeof webhookDeliveries.$inferSelect
+export type TrackingNumber = typeof trackingNumbers.$inferSelect
+export type Call = typeof calls.$inferSelect
+export type LandingPage = typeof landingPages.$inferSelect
 export type SpendEntry = typeof campaignSpend.$inferSelect
 export type AppointmentStatus = (typeof appointmentStatus.enumValues)[number]
 export type Campaign = typeof campaigns.$inferSelect

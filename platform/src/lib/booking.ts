@@ -9,6 +9,8 @@ import { appointmentTypeSchema, staffSchema } from './validation'
 import { ValidationError } from './leads'
 import { audit } from './audit'
 import { log } from './log'
+import { hasFeature } from './packages'
+import { appointmentPayload, emit } from './integrations'
 
 export class SlotTakenError extends Error {
   constructor() { super('That time was just taken. Please pick another.') }
@@ -28,6 +30,7 @@ const REMINDERS = [{ step: 0, hoursBefore: 24 }, { step: 1, hoursBefore: 2 }]
 
 /** Active appointment types for a lead's client, the campaign's chosen type first. */
 export async function typesForLead(lead: Lead): Promise<AppointmentType[]> {
+  if (!(await hasFeature(lead.clientId, 'booking'))) return []
   const d = await db()
   const types = await d.select().from(schema.appointmentTypes)
     .where(and(eq(schema.appointmentTypes.clientId, lead.clientId), eq(schema.appointmentTypes.active, true)))
@@ -135,6 +138,7 @@ export async function bookAppointment(input: BookInput): Promise<Appointment> {
   })
 
   await stopFollowUp(lead.id, 'appointment booked', input.actorUserId ?? null)
+  await emit(lead.clientId, 'appointment.created', { appointment: appointmentPayload(appt), rescheduled_from: input.replacing?.id ?? null })
   await notify(lead, client, `${input.replacing ? 'Your appointment has been moved' : "You're booked"}: ${type.name} with ${client.name} on ${formatSlot(start, client.timezone)}.${appt.location ? ` ${appt.location}.` : ''} Need to change it? ${bookingUrl(lead.id)}`,
     `Appointment ${input.replacing ? 'rescheduled' : 'confirmed'}: ${type.name}`)
   return appt
@@ -154,6 +158,7 @@ export async function cancelAppointment(appt: Appointment, reason: string, by: {
     body: `Appointment on ${formatSlot(appt.startsAt, row!.client.timezone)} cancelled ${by.who === 'lead' ? 'by the customer' : 'by team'}${reason ? `: ${reason}` : ''}`,
     data: { appointmentId: appt.id },
   })
+  await emit(appt.clientId, 'appointment.updated', { appointment: appointmentPayload(updated) })
   if (by.who === 'team') {
     await notify(row!.lead, row!.client, `Your ${appt.serviceName} appointment with ${row!.client.name} on ${formatSlot(appt.startsAt, row!.client.timezone)} was cancelled. Pick a new time: ${bookingUrl(appt.leadId)}`, 'Appointment cancelled')
   }
@@ -244,6 +249,7 @@ export async function setAppointmentStatus(ctx: Ctx, id: string, status: Appoint
     organizationId: appt.organizationId, clientId: appt.clientId, leadId: appt.leadId, actorUserId: ctx.userId, type: 'appointment',
     body: `Appointment marked ${status.replace('_', '-')}`, data: { appointmentId: id, status },
   })
+  if (updated) await emit(appt.clientId, 'appointment.updated', { appointment: appointmentPayload(updated) })
   return updated
 }
 

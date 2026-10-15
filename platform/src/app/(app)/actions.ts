@@ -14,6 +14,11 @@ import type { AppointmentStatus, LeadStatus } from '@/db/schema'
 import { saveAppointmentType, saveStaff, setAppointmentStatus, slotsForLead, SlotTakenError, teamBook } from '@/lib/booking'
 import { formatSlot, localDay } from '@/lib/slots'
 import { addSpend, deleteSpend, sendMonthlyReport } from '@/lib/reports'
+import { createStandardPackages, FeatureError, removeSubscription, savePackage, setSubscription } from '@/lib/packages'
+import { createWebhookIntegration, deleteIntegration, sendTestEvent, setIntegrationActive } from '@/lib/integrations'
+import { addTrackingNumber, setTrackingNumberActive, updateCall } from '@/lib/calls'
+import { saveLanding, setLandingPublished } from '@/lib/landing'
+import { FEATURES } from '@/db/schema'
 
 const APPOINTMENT_STATUSES: AppointmentStatus[] = ['scheduled', 'confirmed', 'completed', 'no_show', 'cancelled']
 
@@ -30,6 +35,7 @@ async function run(fn: () => Promise<ActionResult | void>): Promise<ActionResult
     }
     if (e instanceof ValidationError) return { ok: false, issues: e.issues, message: Object.values(e.issues)[0] }
     if (e instanceof AuthError) return { ok: false, message: e.status === 404 ? 'Not found' : 'You do not have permission to do that' }
+    if (e instanceof FeatureError) return { ok: false, message: e.message }
     log.error('action.failed', e)
     return { ok: false, message: 'Something went wrong. Please try again.' }
   }
@@ -311,5 +317,109 @@ export async function emailReportAction(_: ActionResult, fd: FormData) {
     if (!/^\d{4}-\d{2}$/.test(month)) return { ok: false, message: 'Choose a month' }
     const r = await sendMonthlyReport(ctx.orgId, s(fd, 'clientId')!, month, ctx)
     return r.sent ? { ok: true, message: 'Report emailed to the client' } : { ok: false, message: 'Add new-lead alert emails to this client first — the report goes to the same people.' }
+  })
+}
+
+// ----- M5: packages, integrations, calls, landing pages -----
+
+const featureFlags = (fd: FormData) => Object.fromEntries(FEATURES.map((f) => [f, fd.get(`feature_${f}`) === 'on']))
+
+export async function savePackageAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    await savePackage(await requireCtx(), {
+      name: s(fd, 'name'), description: s(fd, 'description'), price: s(fd, 'price') || null, setupFee: s(fd, 'setupFee') || null,
+      billingInterval: s(fd, 'billingInterval'), active: fd.get('active') === 'on', features: featureFlags(fd),
+    }, s(fd, 'id') || undefined)
+    revalidatePath('/admin/packages')
+    return { ok: true, message: 'Package saved' }
+  })
+}
+
+export async function createStandardPackagesAction(): Promise<ActionResult> {
+  return run(async () => {
+    const made = await createStandardPackages(await requireCtx())
+    revalidatePath('/admin/packages')
+    return made.length ? { ok: true, message: 'Starter, Growth and Performance created — set their prices' } : { ok: false, message: 'Packages already exist' }
+  })
+}
+
+export async function setSubscriptionAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const clientId = s(fd, 'clientId')!
+    if (!s(fd, 'packageId')) await removeSubscription(await requireCtx(), clientId)
+    else await setSubscription(await requireCtx(), clientId, { packageId: s(fd, 'packageId'), status: s(fd, 'status'), startedAt: s(fd, 'startedAt'), renewsAt: s(fd, 'renewsAt'), note: s(fd, 'note') })
+    revalidatePath(`/clients/${clientId}`)
+    return { ok: true, message: 'Package updated' }
+  })
+}
+
+export async function createWebhookAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const clientId = s(fd, 'clientId')!
+    const { secret } = await createWebhookIntegration(await requireCtx(), clientId, { name: s(fd, 'name'), url: s(fd, 'url'), events: fd.getAll('events').map(String) })
+    revalidatePath('/integrations')
+    return { ok: true, message: 'Webhook connected', data: { secret } }
+  })
+}
+
+export async function integrationAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const ctx = await requireCtx()
+    const id = s(fd, 'id')!
+    const op = s(fd, 'op')
+    if (op === 'test') {
+      const r = await sendTestEvent(ctx, id)
+      revalidatePath('/integrations')
+      return r.ok ? { ok: true, message: `Test delivered (HTTP ${r.status})` } : { ok: false, message: `Test failed: ${r.error}` }
+    }
+    if (op === 'delete') await deleteIntegration(ctx, id)
+    else await setIntegrationActive(ctx, id, op === 'enable')
+    revalidatePath('/integrations')
+    return { ok: true, message: op === 'delete' ? 'Integration removed' : op === 'enable' ? 'Integration turned on' : 'Integration paused' }
+  })
+}
+
+export async function addTrackingNumberAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    await addTrackingNumber(await requireCtx(), s(fd, 'clientId')!, { phone: s(fd, 'phone'), forwardTo: s(fd, 'forwardTo'), label: s(fd, 'label'), campaignId: s(fd, 'campaignId') })
+    revalidatePath('/calls')
+    return { ok: true, message: 'Tracking number added' }
+  })
+}
+
+export async function toggleTrackingNumberAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    await setTrackingNumberActive(await requireCtx(), s(fd, 'id')!, s(fd, 'active') === '1')
+    revalidatePath('/calls')
+    return { ok: true, message: 'Tracking number updated' }
+  })
+}
+
+export async function updateCallAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    await updateCall(await requireCtx(), s(fd, 'id')!, { outcome: s(fd, 'outcome'), qualified: s(fd, 'qualified') ?? '', appointmentGenerated: fd.get('appointmentGenerated') === 'on' })
+    revalidatePath('/calls')
+    return { ok: true, message: 'Call updated' }
+  })
+}
+
+export async function saveLandingAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const id = s(fd, 'campaignId')!
+    let raw: unknown = null
+    try { raw = JSON.parse(s(fd, 'page') ?? 'null') } catch { /* zod reports */ }
+    await saveLanding(await requireCtx(), id, raw)
+    revalidatePath(`/campaigns/${id}/landing`)
+    return { ok: true, message: 'Landing page saved' }
+  })
+}
+
+export async function publishLandingAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const id = s(fd, 'campaignId')!
+    const publish = s(fd, 'publish') === '1'
+    await setLandingPublished(await requireCtx(), id, publish)
+    revalidatePath(`/campaigns/${id}/landing`)
+    return { ok: true, message: publish ? 'Page is live' : 'Page unpublished' }
   })
 }

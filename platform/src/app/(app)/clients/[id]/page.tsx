@@ -9,6 +9,8 @@ import { updateClientAction } from '../../actions'
 import { ClientForm } from '../client-form'
 import { uuidParam } from '../../options'
 import { InviteForm } from '../../team/invite-form'
+import { SubscriptionCard } from '../subscription-card'
+import { getSubscription, listPackages } from '@/lib/packages'
 
 export const metadata: Metadata = { title: 'Client' }
 
@@ -18,7 +20,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   const { id } = await params
   if (!uuidParam(id)) notFound()
   const client = await orNotFound(requireClient(ctx, id))
-  const [campaigns, users] = await Promise.all([listCampaigns(ctx, id), listUsers(ctx)])
+  const [campaigns, users, packages, subscription] = await Promise.all([listCampaigns(ctx, id), listUsers(ctx), listPackages(ctx), getSubscription(ctx, id)])
   const team = users.filter((u) => u.clientId === id)
 
   return (
@@ -32,6 +34,7 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
       <div className="grid gap-6 xl:grid-cols-[1fr_400px]">
         <Card className="p-6"><ClientForm action={updateClientAction} client={client} /></Card>
         <div className="space-y-6">
+          <SubscriptionCard clientId={id} packages={packages} current={subscription} />
           <Card>
             <CardHeader title="Campaigns" />
             {campaigns.length ? (

@@ -66,7 +66,19 @@ npx next build && npm run test:e2e             # full browser flow against a pro
 - **Reports page:** presets (this/last month, 30/90 days, year), client and campaign filters, totals, funnel, by-source and by-campaign tables. CSV export of leads (formula-safe, capped at 500 rows, audited).
 - **Monthly client report:** `/reports/monthly` — printable / save as PDF, month-over-month changes, "Email to client". Sent automatically on the 1st (client time zone) to each active client's alert emails, once per month (checked hourly by the cron job).
 
+## Packages, integrations, calls, landing pages, admin (M5)
+
+- **Packages** (Agency admin → Packages, owner only): your prices, billing interval and included features (qualification, follow-up, booking, CRM, call tracking, landing pages, advanced reporting). Assign one per client on the client page. No package = unrestricted (agency-managed); *past due* keeps working; *canceled* switches automation off. Billing status is tracked manually — no payment processor is connected.
+- **Integrations** (agency): webhook connector for Zapier / Make / GoHighLevel inbound webhooks / any endpoint. Events: lead created/updated/status changed, note added, appointment created/updated, call completed. JSON is signed in `X-Agentix-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "t.body">` with a per-webhook secret (shown once, stored AES-256-GCM encrypted). Destinations must be public https (private/metadata IPs blocked, no redirects). Durable queue with retries over ~8 hours; test button and delivery log. `CrmProvider` interface + registry; HubSpot/Salesforce/Pipedrive native connectors are slots for later.
+- **Call tracking:** add Twilio numbers per client (and campaign) on the Calls page; point each number's "A call comes in" webhook to `POST {APP_URL}/api/webhooks/twilio/voice`. Calls are forwarded (always — even if the package lapses), logged with duration, linked to an existing lead by caller number or create a phone lead (missed calls flagged for call-back). Team records outcome, qualified, appointment. No recording.
+- **Landing pages** (campaign → Landing page): headline, hero image URL, trust badges, services, real reviews, FAQ, service area, custom sections, accent colour, search title/description. Public at `/p/<slug>` once published (drafts via signed preview link), with structured data, mobile call/quote bar, the campaign form and funnel tracking. Uses the campaign's tracking number when it has one.
+- **Agency admin:** client overview (package, billing status, MRR, leads this month, live campaigns, failing webhooks) and audit log. One-click client impersonation is deliberately not offered.
+
 ## Not yet connected (needs credentials / later milestones)
+
+- Payment processor (Stripe/Paddle per `docs/PAYMENTS.md` guidance) — subscription status is set by hand.
+- Native HubSpot / Salesforce / Pipedrive connectors — use webhooks via Zapier/Make today.
+- Buying/provisioning Twilio numbers from the app — buy in Twilio, then add here. `WEBHOOK_ALLOW_PRIVATE=1` exists only for local tests.
 
 - Ad platform spend import (Google/Meta Ads APIs) — spend is entered manually for now.
 
@@ -76,4 +88,4 @@ npx next build && npm run test:e2e             # full browser flow against a pro
 - AI summaries need `AI_PROVIDER=anthropic` + `ANTHROPIC_API_KEY`.
 - Twilio delivery-status callbacks and inbound email replies are not processed yet.
 - Invites produce a copy-paste link; automatic invite emails come with the email provider.
-- CRM/webhooks, call tracking, landing-page builder, packages and agency admin arrive in M5 (see plan).
+- Public marketing pages for this service (M6).

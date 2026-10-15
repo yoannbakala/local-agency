@@ -37,6 +37,7 @@ export default defineConfig({
       TWILIO_AUTH_TOKEN: process.env.E2E_TWILIO_TOKEN,
       SMS_PROVIDER: 'log',
       AI_PROVIDER: '',
+      WEBHOOK_ALLOW_PRIVATE: '1', // E2E webhook receiver runs on localhost
     },
   },
 })

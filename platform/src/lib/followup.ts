@@ -7,6 +7,7 @@ import { emailProvider } from './notify'
 import { classifyKeyword, smsProvider, toE164 } from './messaging'
 import { log } from './log'
 import { bookingUrl } from './links'
+import { hasFeature } from './packages'
 
 type Tx = Parameters<Parameters<DB['transaction']>[0]>[0]
 
@@ -37,6 +38,7 @@ function templateVars(lead: Lead, client: Client, campaign: Campaign | null, can
 }
 
 async function clientCanBook(clientId: string) {
+  if (!(await hasFeature(clientId, 'booking'))) return false
   const d = await db()
   const [t] = await d.select({ id: schema.appointmentTypes.id }).from(schema.appointmentTypes)
     .where(and(eq(schema.appointmentTypes.clientId, clientId), eq(schema.appointmentTypes.active, true))).limit(1)
@@ -210,7 +212,8 @@ async function processJob(job: Job, now: Date): Promise<Outcome> {
   const step = cfg.steps[job.step]
 
   const stop =
-    lead.optedOutAt ? 'lead opted out'
+    !(await hasFeature(lead.clientId, 'followUp')) ? 'follow-up not in package'
+    : lead.optedOutAt ? 'lead opted out'
       : lead.followUpPausedAt ? 'paused by team'
         : stopReasonForStatus(lead.status)
           ?? (campaign.status === 'paused' || campaign.status === 'archived' || !cfg.enabled ? 'campaign follow-up paused'
