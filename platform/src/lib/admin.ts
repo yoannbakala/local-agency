@@ -210,3 +210,22 @@ export async function setCampaignAppointmentType(ctx: Ctx, campaignId: string, t
     .where(and(eq(schema.campaigns.id, campaignId), tenantWhere(ctx, schema.campaigns)))
   await audit(ctx, 'campaign.appointment_type', 'campaign', campaignId, { typeId })
 }
+
+/**
+ * One-time "set a new password" link for an existing user (forgot password). Agency staff can reset anyone
+ * in the organization except the owner; client admins only their own client's users. Old password keeps
+ * working until the link is used.
+ */
+export async function passwordResetLink(ctx: Ctx, userId: string) {
+  const d = await db()
+  const [u] = await d.select().from(schema.users).where(and(eq(schema.users.id, userId), eq(schema.users.organizationId, ctx.orgId)))
+  const allowed = u && !u.disabledAt && (
+    u.id === ctx.userId ||
+    (isAgency(ctx) && u.role !== 'agency_owner') ||
+    (ctx.role === 'client_admin' && u.clientId === ctx.clientId)
+  )
+  if (!allowed) throw new AuthError(404, 'User not found')
+  const token = await issueInvite(u.id)
+  await audit(ctx, 'user.password_reset_link', 'user', u.id)
+  return `${process.env.APP_URL ?? 'http://localhost:3100'}/invite/${token}`
+}

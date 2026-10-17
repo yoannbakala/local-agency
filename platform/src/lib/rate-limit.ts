@@ -22,3 +22,10 @@ export async function rateLimit(key: string, limit: number, windowSeconds: numbe
     .returning({ count: schema.rateLimits.count })
   return (row?.count ?? 1) <= limit
 }
+
+/** Drops limiter windows older than a day (the longest window used is an hour). */
+export async function purgeRateLimits(now = new Date()) {
+  const d = await db()
+  const old = await d.delete(schema.rateLimits).where(sql`${schema.rateLimits.windowStart} < ${new Date(now.getTime() - 86_400_000).toISOString()}::timestamptz`).returning({ key: schema.rateLimits.key })
+  return old.length
+}

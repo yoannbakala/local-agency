@@ -6,7 +6,7 @@ import { ZodError } from 'zod'
 import { requireCtx } from '@/lib/session'
 import { AuthError, requireAgency } from '@/lib/tenant'
 import { addNote, createManualLead, requalify, sendManualMessage, setFollowUpPaused, updateLead, ValidationError } from '@/lib/leads'
-import { createCampaign, createClient, inviteUser, rotateCampaignKey, setUserDisabled, updateCampaign, updateClient, updateFollowUpConfig, updateQualificationConfig, setCampaignAppointmentType } from '@/lib/admin'
+import { passwordResetLink, createCampaign, createClient, inviteUser, rotateCampaignKey, setUserDisabled, updateCampaign, updateClient, updateFollowUpConfig, updateQualificationConfig, setCampaignAppointmentType } from '@/lib/admin'
 import { emailList } from '@/lib/validation'
 import { log } from '@/lib/log'
 import type { ActionResult } from '@/components/client'
@@ -160,6 +160,13 @@ export async function inviteUserAction(_: ActionResult, fd: FormData) {
     })
     revalidatePath('/team')
     return { ok: true, message: `Invite created for ${user.name}`, data: { inviteUrl } }
+  })
+}
+
+export async function resetLinkAction(_: ActionResult, fd: FormData) {
+  return run(async () => {
+    const url = await passwordResetLink(await requireCtx(), s(fd, 'userId')!)
+    return { ok: true, message: 'Reset link created', data: { resetUrl: url } }
   })
 }
 

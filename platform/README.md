@@ -30,6 +30,18 @@ npx next build && npm run test:e2e             # full browser flow against a pro
 4. Point `app.agentixwebsolutions.com` (Cloudflare CNAME → Vercel) at the project.
 5. In the app: create client "Agentix Web Solutions" → campaign "Agency website" with fields `name, phone, email, business, current_website, industry` (zip optional) → copy the form key into `agency/index.html` (`LEADS.key`) and redeploy the agency site.
 
+## Go-live checklist
+
+1. **Accounts:** Vercel **Pro** (the every-minute cron needs it; Hobby is non-commercial), Neon Postgres, Resend (verify the `agentixwebsolutions.com` sending domain), Twilio (Messaging Service + **A2P 10DLC** registration — start early), Anthropic API key (optional, for AI summaries).
+2. **Env vars** (Vercel → Project → Settings): `DATABASE_URL`, `AUTH_SECRET` (32+ random bytes), `APP_URL=https://app.agentixwebsolutions.com`, `CRON_SECRET`, `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `EMAIL_FROM`, `SMS_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_MESSAGING_SERVICE_SID`, `PUBLIC_FORM_ORIGINS`, optionally `AI_PROVIDER=anthropic` + `ANTHROPIC_API_KEY`. Never set `WEBHOOK_ALLOW_PRIVATE` in production.
+3. **Database:** `DATABASE_URL=… npm run db:migrate`, then `npm run db:bootstrap -- --org "Agentix Web Solutions" --name "…" --email …` and open the printed link to set your password. Lost access later: `npx tsx src/db/reset-link.ts <email>`.
+4. **Domain:** Cloudflare CNAME `app` → Vercel; add the domain in Vercel. Landing pages live at `https://app.agentixwebsolutions.com/p/<slug>`.
+5. **Twilio webhooks:** messaging number/service "A message comes in" → `POST /api/webhooks/twilio/sms`; each tracking number "A call comes in" → `POST /api/webhooks/twilio/voice`.
+6. **In the app:** Agency admin → Packages (set prices) → client "Agentix Web Solutions" → campaigns "Agency website" (fields `name, phone, email, business, current_website, industry`) and "Lead system demos" (fields `name, phone, email, business, industry, leads_per_month`; ZIP optional) → paste their form keys into `agency/index.html` and `agency/lead-system.html` (`LEADS.key`) → redeploy the agency site.
+7. **Smoke test:** submit both agency forms, check the alert email, the instant text (after A2P approval), a booking via the link, and the dashboard.
+
+Security notes and accepted risks: [`../docs/security-review.md`](../docs/security-review.md).
+
 ## How tenancy is enforced
 
 - Every client-data row has `organization_id` + `client_id`. All reads/writes go through `tenantWhere(ctx, table)` (`src/lib/tenant.ts`).
@@ -88,4 +100,3 @@ npx next build && npm run test:e2e             # full browser flow against a pro
 - AI summaries need `AI_PROVIDER=anthropic` + `ANTHROPIC_API_KEY`.
 - Twilio delivery-status callbacks and inbound email replies are not processed yet.
 - Invites produce a copy-paste link; automatic invite emails come with the email provider.
-- Public marketing pages for this service (M6).

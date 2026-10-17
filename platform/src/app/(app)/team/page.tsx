@@ -3,9 +3,9 @@ import { redirect } from 'next/navigation'
 import { requireCtx } from '@/lib/session'
 import { isAgency } from '@/lib/tenant'
 import { listClients, listUsers } from '@/lib/admin'
-import { ConfirmAction } from '@/components/client'
+import { ActionData, ActionForm, ConfirmAction, SubmitButton } from '@/components/client'
 import { Badge, Card, CardHeader, PageHeader } from '@/components/ui'
-import { toggleUserAction } from '../actions'
+import { resetLinkAction, toggleUserAction } from '../actions'
 import { InviteForm } from './invite-form'
 
 export const metadata: Metadata = { title: 'Team' }
@@ -40,6 +40,13 @@ export default async function TeamPage() {
                     </td>
                     {agency && <td className="px-4 py-3 text-ink-2">{u.clientName ?? '—'}</td>}
                     <td className="px-5 py-3 text-right">
+                      {!u.pending && !u.disabledAt && (u.id === ctx.userId || u.role !== 'agency_owner') && (
+                        <ActionForm action={resetLinkAction} className="inline-block text-left">
+                          <input type="hidden" name="userId" value={u.id} />
+                          <SubmitButton variant="ghost">Password link</SubmitButton>
+                          <ActionData name="resetUrl" label="One-time link to set a new password (7 days)" />
+                        </ActionForm>
+                      )}
                       {agency && u.role !== 'agency_owner' && u.id !== ctx.userId && (
                         <ConfirmAction action={toggleUserAction} hidden={{ userId: u.id, disable: u.disabledAt ? '0' : '1' }}
                           label={u.disabledAt ? 'Enable' : 'Disable'} triggerVariant="ghost" variant={u.disabledAt ? 'primary' : 'danger'}

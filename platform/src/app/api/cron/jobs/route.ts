@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { runDueJobs } from '@/lib/followup'
 import { sendDueMonthlyReports } from '@/lib/reports'
 import { runDeliveries } from '@/lib/integrations'
+import { purgeRateLimits } from '@/lib/rate-limit'
 import { log } from '@/lib/log'
 
 // Vercel Cron calls this every minute with `Authorization: Bearer $CRON_SECRET`.
@@ -24,7 +25,9 @@ export async function GET(req: NextRequest) {
     const deliveries = await runDeliveries({ limit: 100 })
     if (deliveries.sent || deliveries.failed || deliveries.retrying) log.info('cron.webhooks', deliveries)
     // Monthly client reports: checked once an hour (sending is idempotent per client and month).
-    const reports = new Date().getUTCMinutes() === 0 ? await sendDueMonthlyReports() : 0
+    const hourly = new Date().getUTCMinutes() === 0
+    const reports = hourly ? await sendDueMonthlyReports() : 0
+    if (hourly) await purgeRateLimits()
     if (reports) log.info('cron.monthly_reports', { sent: reports })
     return NextResponse.json({ ok: true, ...result, reports, deliveries })
   } catch (err) {
