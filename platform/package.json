@@ -13,7 +13,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:bootstrap": "tsx src/db/bootstrap.ts",
-    "vercel-build": "tsx src/db/migrate.ts && next build"
+    "vercel-build": "tsx src/db/migrate.ts && tsx src/db/bootstrap-if-empty.ts && next build"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",
