@@ -4,12 +4,12 @@ import Image from "next/image";
 import { X, ChevronLeft, ChevronRight } from "lucide-react";
 
 const images = [
-  { src: "/images/events/wedding.png", alt: "Elegant outdoor wedding ceremony", category: "Wedding" },
-  { src: "/images/events/corporate.png", alt: "Corporate gala event", category: "Corporate" },
-  { src: "/images/events/private-event.png", alt: "Luxury private celebration", category: "Private" },
-  { src: "/images/events/wedding.png", alt: "Bridal shower floral setup", category: "Bridal" },
-  { src: "/images/events/corporate.png", alt: "Brand activation event", category: "Brand" },
-  { src: "/images/events/private-event.png", alt: "Birthday celebration", category: "Birthday" },
+  { src: "/images/events/wedding.jpg", alt: "Elegant outdoor wedding ceremony", category: "Wedding" },
+  { src: "/images/events/corporate.jpg", alt: "Corporate gala event", category: "Corporate" },
+  { src: "/images/events/private-event.jpg", alt: "Luxury private celebration", category: "Private" },
+  { src: "/images/events/wedding.jpg", alt: "Bridal shower floral setup", category: "Bridal" },
+  { src: "/images/events/corporate.jpg", alt: "Brand activation event", category: "Brand" },
+  { src: "/images/events/private-event.jpg", alt: "Birthday celebration", category: "Birthday" },
 ];
 
 export default function Gallery() {
