@@ -1,7 +1,7 @@
 'use server'
 
 import { redirect } from 'next/navigation'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, gte, inArray } from 'drizzle-orm'
 import { db, schema } from '@/db'
 import { verifyBookingToken } from '@/lib/links'
 import { bookAppointment, cancelAppointment, SlotTakenError, typesForLead } from '@/lib/booking'
@@ -36,6 +36,13 @@ export async function bookSlot(fd: FormData) {
   const [replacing] = isUuid(rescheduleId)
     ? await d.select().from(schema.appointments).where(and(eq(schema.appointments.id, String(rescheduleId)), eq(schema.appointments.leadId, lead.id), inArray(schema.appointments.status, ['scheduled', 'confirmed'])))
     : []
+  // Same rule as the page: one upcoming appointment per lead unless rescheduling it.
+  if (!replacing) {
+    const [existing] = await d.select({ id: schema.appointments.id }).from(schema.appointments)
+      .where(and(eq(schema.appointments.leadId, lead.id), inArray(schema.appointments.status, ['scheduled', 'confirmed']), gte(schema.appointments.startsAt, new Date())))
+      .limit(1)
+    if (existing) return back(token, { error: 'You already have an appointment. Reschedule it instead.' })
+  }
   try {
     await bookAppointment({ lead, type, start, bookedBy: 'lead', replacing })
   } catch (err) {
