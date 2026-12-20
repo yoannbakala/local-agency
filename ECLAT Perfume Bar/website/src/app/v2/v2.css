@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-v2-black: #0A0A0A;
+  --color-v2-charcoal: #1A1A1A;
+  --color-v2-dark: #111111;
+  --color-v2-gold: #C9A84C;
+  --color-v2-gold-light: #D4B96A;
+  --color-v2-cream: #F2ECE0;
+  --color-v2-muted: #8A8275;
+  --color-v2-warm: #2A2218;
+}
+
+.v2-root {
+  background: var(--color-v2-black);
+  color: var(--color-v2-cream);
+  font-family: var(--font-v2-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  height: 100dvh;
+  width: 100dvw;
+}
+
+.v2-root ::selection {
+  background: var(--color-v2-gold);
+  color: var(--color-v2-black);
+}
+
+.v2-scroll-container {
+  display: flex;
+  height: 100dvh;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.v2-scroll-container::-webkit-scrollbar {
+  display: none;
+}
+
+.v2-panel {
+  flex: 0 0 100vw;
+  width: 100vw;
+  height: 100dvh;
+  scroll-snap-align: start;
+  position: relative;
+  overflow: hidden;
+}
+
+.v2-nav-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid var(--color-v2-gold);
+  background: transparent;
+  transition: all 0.4s ease;
+  cursor: pointer;
+}
+
+.v2-nav-dot.active {
+  background: var(--color-v2-gold);
+  box-shadow: 0 0 12px rgba(201, 168, 76, 0.4);
+}
+
+@media (max-width: 768px) {
+  .v2-root {
+    overflow: auto;
+    height: auto;
+    width: 100vw;
+  }
+
+  .v2-scroll-container {
+    flex-direction: column;
+    height: auto;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scroll-snap-type: y mandatory;
+  }
+
+  .v2-panel {
+    flex: 0 0 auto;
+    width: 100vw;
+    min-height: 100dvh;
+    height: auto;
+    scroll-snap-align: start;
+  }
+}
