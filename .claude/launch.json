@@ -54,6 +54,21 @@
       ],
       "port": 3100,
       "url": "http://localhost:3100"
+    },
+    {
+      "name": "eclat",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "ECLAT Perfume Bar/website",
+        "--",
+        "-p",
+        "3001"
+      ],
+      "port": 3001,
+      "url": "http://localhost:3001"
     }
   ]
 }

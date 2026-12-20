@@ -5,9 +5,9 @@ import Image from "next/image";
 import { siteConfig } from "@/config/site";
 
 const scenes = [
-  { src: "/images/events/wedding-bg.png", alt: "Wedding venue" },
-  { src: "/images/events/corporate-bg.png", alt: "Corporate gala" },
-  { src: "/images/events/private-bg.png", alt: "Private celebration" },
+  { src: "/images/events/wedding-bg.jpg", alt: "Wedding venue" },
+  { src: "/images/events/corporate-bg.jpg", alt: "Corporate gala" },
+  { src: "/images/events/private-bg.jpg", alt: "Private celebration" },
 ];
 
 export default function HeroScroller() {
