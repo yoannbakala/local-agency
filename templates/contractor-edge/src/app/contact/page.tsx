@@ -2,13 +2,20 @@
 
 import { useState, FormEvent } from 'react'
 import { site } from '@/site.config'
+import { submitLead } from '@/lib/submit-lead'
 
 export default function Contact() {
   const [submitted, setSubmitted] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    setSubmitted(true)
+    setSending(true); setError('')
+    const r = await submitLead(e.currentTarget, site.leadForm, site.email)
+    setSending(false)
+    if (r.ok) setSubmitted(true)
+    else setError(r.error)
   }
 
   return (
@@ -36,20 +43,22 @@ export default function Contact() {
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="grid sm:grid-cols-2 gap-4">
-                  <input type="text" placeholder="Full Name *" required className="w-full bg-primary-900 border border-primary-700 text-white px-4 py-3 text-sm placeholder:text-primary-500 focus:outline-none focus:border-accent-500" />
-                  <input type="tel" placeholder="Phone *" required className="w-full bg-primary-900 border border-primary-700 text-white px-4 py-3 text-sm placeholder:text-primary-500 focus:outline-none focus:border-accent-500" />
+                  <input type="text" name="name" placeholder="Full Name *" required className="w-full bg-primary-900 border border-primary-700 text-white px-4 py-3 text-sm placeholder:text-primary-500 focus:outline-none focus:border-accent-500" />
+                  <input type="tel" name="phone" placeholder="Phone *" required className="w-full bg-primary-900 border border-primary-700 text-white px-4 py-3 text-sm placeholder:text-primary-500 focus:outline-none focus:border-accent-500" />
                 </div>
                 <div className="grid sm:grid-cols-2 gap-4">
-                  <input type="email" placeholder="Email" className="w-full bg-primary-900 border border-primary-700 text-white px-4 py-3 text-sm placeholder:text-primary-500 focus:outline-none focus:border-accent-500" />
-                  <input type="text" placeholder="Property Address" className="w-full bg-primary-900 border border-primary-700 text-white px-4 py-3 text-sm placeholder:text-primary-500 focus:outline-none focus:border-accent-500" />
+                  <input type="email" name="email" placeholder="Email" className="w-full bg-primary-900 border border-primary-700 text-white px-4 py-3 text-sm placeholder:text-primary-500 focus:outline-none focus:border-accent-500" />
+                  <input type="text" name="address" placeholder="Property Address" className="w-full bg-primary-900 border border-primary-700 text-white px-4 py-3 text-sm placeholder:text-primary-500 focus:outline-none focus:border-accent-500" />
                 </div>
-                <select className="w-full bg-primary-900 border border-primary-700 text-primary-400 px-4 py-3 text-sm focus:outline-none focus:border-accent-500">
+                <select name="service" className="w-full bg-primary-900 border border-primary-700 text-primary-400 px-4 py-3 text-sm focus:outline-none focus:border-accent-500">
                   <option>Select a Service</option>
                   {site.services.map(s => <option key={s.slug}>{s.title}</option>)}
                 </select>
-                <textarea rows={5} placeholder="Describe the damage or work needed..." className="w-full bg-primary-900 border border-primary-700 text-white px-4 py-3 text-sm placeholder:text-primary-500 focus:outline-none focus:border-accent-500 resize-none" />
-                <button type="submit" className="w-full bg-accent-500 hover:bg-accent-600 text-white font-bold tracking-wider uppercase px-8 py-4 text-lg transition-colors">
-                  Submit Request
+                <textarea name="message" rows={5} placeholder="Describe the damage or work needed..." className="w-full bg-primary-900 border border-primary-700 text-white px-4 py-3 text-sm placeholder:text-primary-500 focus:outline-none focus:border-accent-500 resize-none" />
+                <input name="ax_hp" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px]" />
+                {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+                <button type="submit" disabled={sending} className="w-full bg-accent-500 hover:bg-accent-600 disabled:opacity-60 text-white font-bold tracking-wider uppercase px-8 py-4 text-lg transition-colors">
+                  {sending ? 'Sending…' : 'Submit Request'}
                 </button>
               </form>
             )}

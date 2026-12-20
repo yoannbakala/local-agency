@@ -1,4 +1,6 @@
 export const site = {
+  // Agentix lead platform: paste the campaign's form key (platform → Campaigns) to send leads to the dashboard.
+  leadForm: { endpoint: 'https://app.agentixwebsolutions.com/api/public/leads', key: '' },
   name: 'Apex Roofing Co.',
   tagline: 'Built to Last. Backed by Decades of Experience.',
   phone: '(312) 555-0192',

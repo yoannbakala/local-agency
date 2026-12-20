@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { site } from '@/site.config'
+import { LeadForm } from '@/components/LeadForm'
 
 export default function ContactForm() {
   const [submitted, setSubmitted] = useState(false)
@@ -17,10 +18,7 @@ export default function ContactForm() {
   }
 
   return (
-    <form
-      onSubmit={(e) => { e.preventDefault(); setSubmitted(true) }}
-      className="space-y-5"
-    >
+    <LeadForm className="space-y-5" onSuccess={() => setSubmitted(true)}>
       <div className="grid sm:grid-cols-2 gap-5">
         <div>
           <label htmlFor="name" className="block text-sm font-medium text-slate-700 mb-1">Full Name *</label>
@@ -59,6 +57,6 @@ export default function ContactForm() {
         Send My Request
       </button>
       <p className="text-sm text-slate-500 text-center">We respond within one business day. No spam, ever.</p>
-    </form>
+    </LeadForm>
   )
 }

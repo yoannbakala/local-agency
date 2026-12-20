@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { site } from '@/site.config'
+import { LeadForm } from '@/components/LeadForm'
 
 const badges = ['Licensed & Insured', 'GAF Master Elite', '2,500+ Roofs']
 const whyUs = [
@@ -62,18 +63,18 @@ export default function Home() {
             <div className="absolute top-1/2 -translate-y-1/2 -left-12 w-[380px] bg-white shadow-2xl p-8 z-20">
               <h2 className="font-serif text-xl text-primary-900 mb-1">Schedule Free Inspection</h2>
               <p className="text-primary-500 text-sm mb-5">Get your no-obligation estimate today.</p>
-              <form className="space-y-3">
-                <input type="text" placeholder="Full Name" className="w-full border border-primary-200 px-4 py-2.5 text-sm focus:outline-none focus:border-accent-500" />
-                <input type="tel" placeholder="Phone Number" className="w-full border border-primary-200 px-4 py-2.5 text-sm focus:outline-none focus:border-accent-500" />
-                <input type="text" placeholder="Address or Zip Code" className="w-full border border-primary-200 px-4 py-2.5 text-sm focus:outline-none focus:border-accent-500" />
-                <select className="w-full border border-primary-200 px-4 py-2.5 text-sm text-primary-500 focus:outline-none focus:border-accent-500 bg-white">
+              <LeadForm className="space-y-3">
+                <input name="name" type="text" placeholder="Full Name" className="w-full border border-primary-200 px-4 py-2.5 text-sm focus:outline-none focus:border-accent-500" />
+                <input name="phone" type="tel" placeholder="Phone Number" className="w-full border border-primary-200 px-4 py-2.5 text-sm focus:outline-none focus:border-accent-500" />
+                <input name="address" type="text" placeholder="Address or Zip Code" className="w-full border border-primary-200 px-4 py-2.5 text-sm focus:outline-none focus:border-accent-500" />
+                <select name="service" className="w-full border border-primary-200 px-4 py-2.5 text-sm text-primary-500 focus:outline-none focus:border-accent-500 bg-white">
                   <option>Select Service</option>
                   {site.services.map(s => <option key={s.slug}>{s.title}</option>)}
                 </select>
                 <button type="submit" className="w-full bg-accent-500 hover:bg-accent-600 text-white py-3 font-bold text-sm tracking-wide transition-colors">
                   Schedule Free Inspection
                 </button>
-              </form>
+              </LeadForm>
             </div>
           </div>
         </div>
@@ -82,18 +83,18 @@ export default function Home() {
         <div className="lg:hidden bg-white px-6 py-8 -mt-1">
           <h2 className="font-serif text-xl text-primary-900 mb-1">Schedule Free Inspection</h2>
           <p className="text-primary-500 text-sm mb-5">Get your no-obligation estimate today.</p>
-          <form className="space-y-3 max-w-md">
-            <input type="text" placeholder="Full Name" className="w-full border border-primary-200 px-4 py-2.5 text-sm focus:outline-none focus:border-accent-500" />
-            <input type="tel" placeholder="Phone Number" className="w-full border border-primary-200 px-4 py-2.5 text-sm focus:outline-none focus:border-accent-500" />
-            <input type="text" placeholder="Address or Zip Code" className="w-full border border-primary-200 px-4 py-2.5 text-sm focus:outline-none focus:border-accent-500" />
-            <select className="w-full border border-primary-200 px-4 py-2.5 text-sm text-primary-500 focus:outline-none focus:border-accent-500 bg-white">
+          <LeadForm className="space-y-3 max-w-md">
+            <input name="name" type="text" placeholder="Full Name" className="w-full border border-primary-200 px-4 py-2.5 text-sm focus:outline-none focus:border-accent-500" />
+            <input name="phone" type="tel" placeholder="Phone Number" className="w-full border border-primary-200 px-4 py-2.5 text-sm focus:outline-none focus:border-accent-500" />
+            <input name="address" type="text" placeholder="Address or Zip Code" className="w-full border border-primary-200 px-4 py-2.5 text-sm focus:outline-none focus:border-accent-500" />
+            <select name="service" className="w-full border border-primary-200 px-4 py-2.5 text-sm text-primary-500 focus:outline-none focus:border-accent-500 bg-white">
               <option>Select Service</option>
               {site.services.map(s => <option key={s.slug}>{s.title}</option>)}
             </select>
             <button type="submit" className="w-full bg-accent-500 hover:bg-accent-600 text-white py-3 font-bold text-sm tracking-wide transition-colors">
               Schedule Free Inspection
             </button>
-          </form>
+          </LeadForm>
         </div>
       </section>
 
