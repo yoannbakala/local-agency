@@ -1,0 +1,9 @@
+{
+  "rewrites": [
+    { "source": "/leadsystem", "destination": "/lead-system.html" },
+    { "source": "/privacy", "destination": "/privacy.html" },
+    { "source": "/terms", "destination": "/terms.html" },
+    { "source": "/support", "destination": "/support.html" }
+  ],
+  "redirects": [{ "source": "/lead-system.html", "destination": "/leadsystem", "permanent": true }]
+}
