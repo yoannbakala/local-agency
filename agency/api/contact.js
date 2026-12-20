@@ -42,15 +42,16 @@ module.exports = async function handler(req, res) {
       body: JSON.stringify({
         from: 'Agentix Web <inquiries@agentixwebsolutions.com>',
         to: 'info@agentixwebsolutions.com',
-        reply_to: email || undefined,
+        reply_to: safeEmail || undefined,
         subject: `New inquiry: ${String(name).slice(0, 100)} — ${serviceLabel}`,
         html: htmlBody
       })
     });
     const data = await r.json();
-    if (!r.ok) return res.status(500).json({ error: 'Failed to send.', fallback: true, detail: data });
+    if (!r.ok) { console.error('resend.failed', r.status, data); return res.status(500).json({ error: 'Failed to send.', fallback: true }); }
     return res.status(200).json({ ok: true });
   } catch (err) {
+    console.error('resend.error', err);
     return res.status(500).json({ error: 'Failed to send.', fallback: true });
   }
 };
